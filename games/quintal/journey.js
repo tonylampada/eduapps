@@ -114,7 +114,7 @@ export function journey(scene, camera, sound, shadow) {
     if (reset && state.star) sound.effect('estrela');
     if (reset && id === 'gato') sound.effect('gato');
     if (reset && path) sound.effect('corre');
-    star.visible = !!state.star;
+    star.visible = !!state.star && action !== 'pega';
     if (star.visible) {
       const lift = smooth((p - 0.7) / 0.28);
       star.position.set(origin.x - 1.48 + lift, 1.48 + 0.18 * sin(3 * t) + lift, origin.z + 0.25);

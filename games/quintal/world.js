@@ -9,6 +9,36 @@ const { sin, cos, PI } = Math;
 const clamp = (x) => Math.min(1, Math.max(0, x));
 const ease = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x));
 
+const pickup = 0.3,
+  release = 0.765;
+const dropX = -0.76,
+  dropZ = 1.08;
+
+// Plant the paws before each dip. At full reach the grip is 1.292 units
+// ahead of the paws, exactly one ball radius above the lawn.
+export function fetchPose(p) {
+  const approach = ease(p / 0.22);
+  const carry = ease((p - 0.39) / 0.28);
+  const leave = ease((p - 0.845) / 0.155);
+  const turn = -1.14 * sin(PI * approach) + 0.68 * sin(PI * carry) - 0.62 * (carry - leave);
+  const x = -1.68 * (approach - carry) + (dropX + 1.292 * sin(0.62)) * (carry - leave);
+  const z =
+    0.08 + (0.33 - 1.292 - 0.08) * (approach - carry) + (dropZ - 1.292 * cos(0.62) - 0.08) * (carry - leave);
+  const dip = Math.min(Math.abs(p - pickup), Math.abs(p - release));
+  const phase = 0.5 * (1 - ease(dip / 0.105));
+  const pose = phase > 0 ? 'pega' : p < 0.2 ? 'corre' : 'walk';
+  const roll = 1 - (1 - clamp((p - release) / (1 - release))) ** 2;
+  return {
+    x,
+    z,
+    turn,
+    pose,
+    phase,
+    ballX: p < pickup ? -1.68 : dropX + (-1.68 - dropX) * roll,
+    ballZ: p < pickup ? 0.33 : dropZ + (0.33 - dropZ) * roll,
+  };
+}
+
 export function makeWorld(canvas, sound) {
   const effect = sound.effect;
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
@@ -71,6 +101,13 @@ export function makeWorld(canvas, sound) {
   for (const side of [-1, 1]) {
     part(ball, new T.TorusGeometry(0.324, 0.04, 6, 28), 0xfff5c6, 0, 0, side * 0.15);
   }
+  ball.rotation.y = -0.85;
+  const relative = new T.Quaternion(),
+    headRotation = new T.Quaternion();
+  let held = false,
+    rolled = 0;
+  const roll = new T.Quaternion(),
+    rollAxis = new T.Vector3(0.33 - dropZ, 0, 1.68 + dropX).normalize();
   const pad = new T.Group();
   scene.add(pad);
   pad.position.set(2.5, 0, -1);
@@ -165,6 +202,7 @@ export function makeWorld(canvas, sound) {
   const dayFill = ambient.color.clone(),
     nightFill = new T.Color(0x8096de);
   const start = (cmd) => {
+    if (cmd === 'pega') rolled = 0;
     bounced = 0;
     prize = false;
     effect(cmd);
@@ -245,17 +283,14 @@ export function makeWorld(canvas, sound) {
         prize = true;
       }
     } else if (action === 'pega') {
-      const reach = ease(p / 0.38) - ease((p - 0.54) / 0.42);
-      x = -1.62 * reach;
-      z = -0.76 * reach;
-      turn = -1.2 * sin(PI * reach);
-      if (p < 0.36 || p > 0.6) pose = 'corre';
-      if (p > 0.48) {
-        const carry = 1 - ease((p - 0.78) / 0.22);
-        bx = x * carry - 1.68 * (1 - carry);
-        by += 0.56 * carry + 0.38 * sin(PI * carry);
-        bz = z * carry + 1.1 * carry + 0.33 * (1 - carry);
-      }
+      const fetch = fetchPose(p);
+      x = fetch.x;
+      z = fetch.z;
+      turn = fetch.turn;
+      pose = fetch.pose;
+      phase = fetch.phase;
+      bx = fetch.ballX;
+      bz = fetch.ballZ;
     } else if (action === 'danca') {
       turn = 0.5 * sin(p * PI * 8);
       y = 0.22 * sin(p * PI * 8) ** 2;
@@ -264,7 +299,8 @@ export function makeWorld(canvas, sound) {
         prize = true;
       }
     }
-    const follow = cut ? 1 : 1 - Math.exp(-dt * 19);
+    const fetching = action === 'pega';
+    const follow = cut || (fetching && p > 0.08) ? 1 : 1 - Math.exp(-dt * 19);
     if (action === 'idle') {
       turn = heading;
       if (step) pose = state.p < 0.22 || state.p > 0.78 || state.seconds < 4 ? 'walk' : 'corre';
@@ -288,11 +324,25 @@ export function makeWorld(canvas, sound) {
     shade.position.set(dog.position.x, 0.052, dog.position.z);
     shade.material.opacity = 0.44 / (1 + y);
     shade.scale.set(1, 1.26, 1);
-    ball.position.lerp(target.set(bx, by, bz), follow);
-    ball.rotation.y = 1.1 + bx * 3;
-    ball.rotation.z = t * 0.55;
-    ballShade.position.set(bx, 0.022, bz);
-    ballShade.material.opacity = 0.15 / by;
+    if (fetching && p >= pickup && p <= release) {
+      // Resolve after the animated torso, neck, and head have all moved.
+      puppy.grip.getWorldPosition(ball.position);
+      puppy.grip.getWorldQuaternion(headRotation);
+      if (!held) relative.copy(headRotation).invert().multiply(ball.quaternion);
+      held = true;
+      ball.quaternion.copy(headRotation).multiply(relative);
+    } else {
+      ball.position.lerp(target.set(bx, by, bz), follow);
+      held = false;
+      if (fetching && p > release) {
+        const distance = Math.hypot(bx - origin.x - dropX, bz - origin.z - dropZ);
+        roll.setFromAxisAngle(rollAxis, (distance - rolled) / 0.36);
+        rolled = distance;
+        ball.quaternion.premultiply(roll);
+      }
+    }
+    ballShade.position.set(ball.position.x, 0.022, ball.position.z);
+    ballShade.material.opacity = 0.15 / ball.position.y;
     confetti(dt);
     renderer.render(scene, camera);
   }

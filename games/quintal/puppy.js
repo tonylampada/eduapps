@@ -101,6 +101,9 @@ export function createPuppy() {
   const snout = joint(head, 0, 0, 0, gloss);
   oval(snout, dark, 0, -0.137, 0.777, 0.146, 0.102, 0.09, 0, 0, 0.27);
   oval(snout, 0x92645a, -0.035, -0.092, 0.847, 0.044, 0.015, 0.009, 0.08);
+  const grip = new THREE.Object3D();
+  grip.position.set(0, -0.415, 0.865);
+  head.add(grip);
   const mouth = joint(head, 0, -0.205, 0.604);
   oval(mouth, dark, 0, -0.076, 0.013, 0.187, 0.159, 0.077, 0, 0, 0.15);
   oval(mouth, 0xff697c, 0, -0.192, 0.072, 0.107, 0.127, 0.052, 0.065, -0.24);
@@ -162,7 +165,7 @@ export function createPuppy() {
     const dance = action === 'danca' ? arc : 0;
     const beat = sin(10 * t);
     const stride = t * (walk ? 9 : 16);
-    const breath = sin(3.5 * t);
+    const breath = sin(3.5 * t) * (1 - fetch);
     const sway = dance * beat;
     torso.position.set(
       0.11 * sway + walk * 0.025 * sin(stride),
@@ -180,11 +183,11 @@ export function createPuppy() {
       -0.12 * sway,
       -0.217 * sway,
     );
-    neck.rotation.x = 0.31 * sit - 0.09 * down + 0.36 * fetch - 0.28 * bark + 0.055 * run * cos(stride);
+    neck.rotation.x = 0.31 * sit - 0.09 * down + 0.27 * fetch - 0.28 * bark + 0.055 * run * cos(stride);
     head.rotation.set(
       -0.112 + 0.044 * breath - 0.087 * dance * cos(10 * t),
-      0.145 * sin(1.67 * t),
-      0.159 * sin(2.24 * t) + 0.28 * sway,
+      0.145 * sin(1.67 * t) * (1 - fetch),
+      0.159 * sin(2.24 * t) * (1 - fetch) + 0.28 * sway,
     );
     knot.rotation.x = 0.18 * sin(4 * t) + pace * (0.55 + 0.24 * cos(stride)) + 0.48 * leap;
     tail.rotation.y = 0.94 * sin(11 * t + run * sin(stride));
@@ -227,5 +230,5 @@ export function createPuppy() {
     }
   }
   update(0);
-  return { root, update };
+  return { root, update, grip };
 }

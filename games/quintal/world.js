@@ -1,0 +1,240 @@
+import * as T from 'three';
+import { createYard } from './yard.js';
+import { createPuppy } from './puppy.js';
+
+const { sin, cos, PI } = Math;
+const clamp = (x) => Math.min(1, Math.max(0, x));
+const ease = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x));
+
+export function makeWorld(canvas, effect) {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera(40, 1, 0.1, 55);
+  const sky = new T.Color(0x82d9ff),
+    dark = new T.Color(0x253365);
+  scene.background = sky.clone();
+  scene.fog = new T.Fog(0xc6edff, 11, 32);
+  const sun = new T.DirectionalLight(0xffefd8, 2.1);
+  sun.position.set(-4, 7, 4);
+  const ambient = new T.HemisphereLight(0xfffaff, 0xffdfbf, 1.85);
+  const rim = new T.DirectionalLight(0xfff5ce, 1.25);
+  rim.position.set(3, 4, -5);
+  scene.add(sun, ambient, rim);
+  const yard = createYard(scene),
+    puppy = createPuppy(),
+    dog = puppy.root;
+  scene.add(dog);
+
+  function part(parent, geo, color, x = 0, y = 0, z = 0) {
+    const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ color }));
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  }
+  const brush = document.createElement('canvas');
+  brush.width = brush.height = 64;
+  const ctx = brush.getContext('2d');
+  const fade = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  fade.addColorStop(0, 'white');
+  fade.addColorStop(0.48, '#ffffffcb');
+  fade.addColorStop(1, '#ffffff00');
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, 64, 64);
+  const shadowMap = new T.CanvasTexture(brush);
+  function shadow(size) {
+    const mesh = new T.Mesh(new T.PlaneGeometry(size * 2.65, size * 2.65));
+    scene.add(mesh);
+    mesh.material = new T.MeshBasicMaterial({
+      map: shadowMap,
+      color: 0x22421d,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+    });
+    mesh.rotation.x = -PI / 2;
+    mesh.position.y = 0.018;
+    return mesh;
+  }
+  const shade = shadow(0.78),
+    ballShade = shadow(0.35);
+  const ball = part(scene, new T.SphereGeometry(0.36, 24, 16), 0xff4938);
+  for (const side of [-1, 1]) {
+    part(ball, new T.TorusGeometry(0.324, 0.04, 6, 28), 0xfff5c6, 0, 0, side * 0.15);
+  }
+  const pad = new T.Group();
+  scene.add(pad);
+  pad.position.set(2.5, 0, -1);
+  const mat = part(pad, new T.CylinderGeometry(0.87, 0.87, 0.11, 36), 0x175678, 0, 0.34);
+  part(pad, new T.TorusGeometry(0.86, 0.115, 10, 40), 0xffb426, 0, 0.37).rotation.x = PI / 2;
+  for (let i = 0; i < 6; i++)
+    part(
+      pad,
+      new T.CylinderGeometry(0.063, 0.07, 0.34, 8),
+      0x148da8,
+      0.76 * cos((i * PI) / 3),
+      0.17,
+      0.76 * sin((i * PI) / 3),
+    );
+  shadow(0.96).position.set(2.5, 0.015, -1);
+
+  const paper = new T.InstancedMesh(new T.BoxGeometry(0.075, 0.14, 0.024), new T.MeshBasicMaterial(), 64);
+  paper.frustumCulled = false;
+  scene.add(paper);
+  const particle = new T.Object3D();
+  const colors = [0xff5273, 0xffdc47, 0x26deff, 0xfffaf2, 0xcb6eff];
+  for (let i = 0; i < paper.count; i++) paper.setColorAt(i, new T.Color(colors[i % 5]));
+  let burst = 10,
+    originX = 0,
+    originZ = 0;
+  function celebrate() {
+    burst = 0;
+    originX = dog.position.x;
+    originZ = dog.position.z;
+    effect('party');
+  }
+  function confetti(dt) {
+    burst += dt;
+    paper.visible = burst < 1.7;
+    if (!paper.visible) return;
+    for (let i = 0; i < paper.count; i++) {
+      const a = i * 2.4,
+        r = (1 + (i % 7) * 0.35) * burst;
+      particle.position.set(
+        originX + r * cos(a),
+        0.7 + (5 + (i % 5) * 0.55) * burst - 5 * burst * burst,
+        originZ + r * sin(a),
+      );
+      particle.rotation.set(a + burst * 6, burst * (i % 9), a + burst * 3);
+      particle.updateMatrix();
+      paper.setMatrixAt(i, particle.matrix);
+    }
+    paper.instanceMatrix.needsUpdate = true;
+  }
+
+  let quality = 1,
+    portrait = false;
+  function resize() {
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight;
+    portrait = w / h < 1;
+    camera.aspect = w / h;
+    camera.position.set(0, 3.2, 8);
+    camera.fov = Math.max(40, (2 * Math.atan(0.415 / camera.aspect) * 180) / PI);
+    camera.lookAt(0, portrait ? 0.48 : 1, 0);
+    camera.updateProjectionMatrix();
+    // Bound fill cost on Retina. Resize the drawing buffer only on layout changes.
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65, Math.sqrt(1600000 / (w * h))) * quality);
+    renderer.setSize(w, h, false);
+  }
+  resize();
+  addEventListener('resize', resize);
+  const ray = new T.Raycaster();
+  function pick(x, y) {
+    ray.setFromCamera({ x: (2 * x) / canvas.clientWidth - 1, y: 1 - (2 * y) / canvas.clientHeight }, camera);
+    const hit = ray.intersectObjects([dog, ball, pad], true)[0]?.object;
+    if (hit === ball || hit?.parent === ball) return 'pega';
+    if (hit?.parent === pad) return 'pula';
+    if (hit) return 'late';
+  }
+  let night = 0,
+    yaw = 0,
+    bounced = 0,
+    prize = false,
+    slow = 0;
+  const warm = sun.color.clone(),
+    moon = new T.Color(0x9cbbff);
+  const dayFill = ambient.color.clone(),
+    nightFill = new T.Color(0x8096de);
+  const start = (cmd) => {
+    bounced = 0;
+    prize = false;
+    effect(cmd);
+  };
+  function draw(t, dt, action, p, isNight) {
+    slow = Math.max(0, slow + (dt > 0.045 ? 1 : -1));
+    if (slow > 45 && quality > 0.65) {
+      quality *= 0.8;
+      resize();
+      slow = 0;
+    }
+    night += (Number(isNight) - night) * (1 - Math.exp(-dt * 2));
+    scene.background.lerpColors(sky, dark, night);
+    scene.fog.color.copy(scene.background);
+    sun.color.lerpColors(warm, moon, night);
+    ambient.color.lerpColors(dayFill, nightFill, night);
+    sun.intensity = 2.1 - night * 1.3;
+    rim.intensity = 1.25 + night * 0.4;
+    yard.update(t, night);
+    let x = 0,
+      z = 0.08,
+      y = 0,
+      turn = 0,
+      pose = action,
+      phase = p;
+    let bx = -1.68,
+      by = 0.365,
+      bz = 0.33;
+    mat.position.y = 0.34;
+    if (action === 'corre') {
+      const a = p * 2 * PI;
+      x = 2.75 * sin(a);
+      z = -1.65 * sin(a) ** 2;
+      turn = Math.atan2(cos(a), -0.6 * sin(2 * a) + 0.22) * sin(PI * p) ** 0.35;
+    } else if (action === 'pula') {
+      const across = ease(p / 0.26) - ease((p - 0.76) / 0.24);
+      x = 2.5 * across;
+      z = -across;
+      const jump = clamp((p - 0.26) / 0.5) * 2;
+      const u = jump % 1;
+      y = 0.41 * across + 4 * u * (1 - u) * (jump < 1 ? 1.15 : 1.94) + 0.57 * sin(PI * across);
+      turn = (p < 0.5 ? 1 : -1) * 1.16 * sin(PI * across);
+      phase = across === 1 ? u : across;
+      if (jump > 0 && bounced < Math.ceil(jump)) {
+        effect('bounce');
+        bounced = Math.ceil(jump);
+      }
+      mat.position.y -= 0.09 * across * (1 - sin(PI * u));
+      if (jump > 1.35 && !prize) {
+        celebrate();
+        prize = true;
+      }
+    } else if (action === 'pega') {
+      const reach = ease(p / 0.38) - ease((p - 0.54) / 0.42);
+      x = -1.62 * reach;
+      z = -0.76 * reach;
+      turn = -1.2 * sin(PI * reach);
+      if (p < 0.36 || p > 0.6) pose = 'corre';
+      if (p > 0.48) {
+        const carry = 1 - ease((p - 0.78) / 0.22);
+        bx = x * carry - 1.68 * (1 - carry);
+        by += 0.56 * carry + 0.38 * sin(PI * carry);
+        bz = z * carry + 1.1 * carry + 0.33 * (1 - carry);
+      }
+    } else if (action === 'danca') {
+      turn = 0.5 * sin(p * PI * 8);
+      y = 0.22 * sin(p * PI * 8) ** 2;
+      if (p > 0.48 && !prize) {
+        celebrate();
+        prize = true;
+      }
+    }
+    const follow = 1 - Math.exp(-dt * 19);
+    dog.position.lerp(target.set(x, y, z), follow);
+    yaw += (turn - yaw) * follow;
+    dog.rotation.y = yaw;
+    puppy.update(t, pose, phase);
+    shade.position.set(dog.position.x, 0.021, dog.position.z);
+    shade.material.opacity = 0.44 / (1 + y);
+    shade.scale.set(1, 1.26, 1);
+    ball.position.lerp(target.set(bx, by, bz), follow);
+    ball.rotation.y = 1.1 + bx * 3;
+    ball.rotation.z = t * 0.55;
+    ballShade.position.set(bx, 0.022, bz);
+    ballShade.material.opacity = 0.15 / by;
+    confetti(dt);
+    renderer.render(scene, camera);
+  }
+  const target = new T.Vector3();
+  ball.position.set(-1.68, 0.365, 0.33);
+  return { start, draw, pick };
+}

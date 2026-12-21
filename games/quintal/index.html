@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#87dafe" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Quintal do Pipoca · Edu Apps</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <canvas id="world" aria-label="O cachorro Pipoca no quintal"></canvas>
+    <header>
+      <a href="../../" class="back" aria-label="Voltar aos jogos"
+        ><svg viewBox="0 0 24 24"><path d="m14 5-7 7 7 7" /></svg
+      ></a>
+      <strong>Quintal do Pipoca</strong>
+      <button id="time" aria-label="Noite">🌙</button>
+      <button id="music" aria-label="Desligar música" aria-pressed="true">
+        <svg viewBox="0 0 24 24">
+          <path d="M9 17V5l12-2v12M9 9l12-2" />
+          <ellipse cx="6" cy="18" rx="3" ry="2.5" />
+          <ellipse cx="18" cy="16" rx="3" ry="2.5" />
+          <path class="off" d="m3 3 18 18" />
+        </svg>
+      </button>
+      <button id="sound" aria-label="Ligar som" aria-pressed="false">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 9h4l5-4v14l-5-4H3z" />
+          <path class="off" d="m16 10 5 5m0-5-5 5" />
+          <path class="on" d="M16 9q3 3 0 6m3-9q6 6 0 12" />
+        </svg>
+      </button>
+      <button id="mic" aria-label="Ligar microfone" aria-pressed="false">
+        <svg viewBox="0 0 24 24">
+          <rect x="9" y="2" width="6" height="13" rx="3" />
+          <path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6" /></svg
+        ><span id="resume" hidden>Toque</span>
+      </button>
+    </header>
+    <div id="hint" hidden>Toque para voltar a falar</div>
+    <output id="message" hidden></output>
+    <button id="start">▶ &nbsp; Brincar com som</button>
+    <nav aria-label="Brincadeiras"></nav>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

@@ -30,6 +30,9 @@
   .card .title { font-size: 1.5rem; font-weight: 900; color: #ff7043; margin: 0 0 4px; }
   .card .desc { font-size: 0.95rem; color: #7b6f5e; margin: 0; }
 
+  .pipoca { padding: 0 0 18px; overflow: hidden; }
+  .pipoca img { display: block; width: 100%; height: 145px; object-fit: cover; object-position: 50% 36%; margin-bottom: 12px; }
+  .pipoca .desc { padding: 0 12px; }
   .card.soon { opacity: 0.55; cursor: default; }
   .card.soon .title { color: #9e9e9e; }
 </style>
@@ -40,6 +43,12 @@
 <p class="sub">Escolhe um pra começar</p>
 
 <div class="grid">
+  <a class="card pipoca" href="./games/quintal/">
+    <img src="./pipoca.jpg" width="420" height="343" alt="">
+    <div class="title">Quintal do Pipoca</div>
+    <p class="desc">Explore a casa e o bosque com a voz ou o toque</p>
+  </a>
+
   <a class="card" href="./games/maisum/">
     <div class="icon">🦕➕1️⃣</div>
     <div class="title">Mais Um</div>
@@ -56,12 +65,6 @@
     <div class="icon">🍎🧺</div>
     <div class="title">Conta e Arrasta</div>
     <p class="desc">Contar e arrastar o número</p>
-  </a>
-
-  <a class="card" href="./games/quintal/">
-    <div class="icon">🐕</div>
-    <div class="title">Quintal do Pipoca</div>
-    <p class="desc">Brinque em 3D com a voz ou o toque</p>
   </a>
 
   <a class="card" href="./games/cachorro/">

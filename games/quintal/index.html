@@ -10,12 +10,34 @@
   </head>
   <body>
     <canvas id="world" aria-label="O cachorro Pipoca no quintal"></canvas>
+    <div id="fade" aria-hidden="true"></div>
     <header>
       <a href="../../" class="back" aria-label="Voltar aos jogos"
         ><svg viewBox="0 0 24 24"><path d="m14 5-7 7 7 7" /></svg
       ></a>
       <strong>Quintal do Pipoca</strong>
-      <button id="time" aria-label="Noite">🌙</button>
+      <button id="map" aria-label="Escolher lugar" aria-pressed="false">
+        <svg viewBox="0 0 24 24">
+          <path d="M2 6L9 3L15 6L22 3V18L15 21L9 18L2 21Z" fill="#a8e9bc" />
+          <path d="M9 3V18M15 6V21" />
+        </svg>
+      </button>
+      <button id="time" aria-label="Noite">
+        <svg viewBox="0 0 24 24">
+          <path class="moon" d="M20 15A9 9 0 0 1 9 4A9 9 0 1 0 20 15Z" fill="#ffd353" />
+          <g class="sun">
+            <circle cx="12" cy="12" r="5" fill="#ffcc49" />
+            <path d="M12 1V3M12 21V23M1 12H3M21 12H23M4 4L6 6M18 18L20 20M4 20L6 18M18 6L20 4" />
+          </g>
+        </svg>
+      </button>
+      <button id="narrator" aria-label="Desligar narração" aria-pressed="true">
+        <svg viewBox="0 0 24 24">
+          <path d="M4 3H20Q22 3 22 5V15Q22 17 20 17H12L6 22V17H4Q2 17 2 15V5Q2 3 4 3Z" fill="#d5eaff" />
+          <path d="M7 8H17M7 12H13" />
+          <path class="off" d="m3 3 18 18" />
+        </svg>
+      </button>
       <button id="music" aria-label="Desligar música" aria-pressed="true">
         <svg viewBox="0 0 24 24">
           <path d="M9 17V5l12-2v12M9 9l12-2" />
@@ -38,9 +60,13 @@
         ><span id="resume" hidden>Toque</span>
       </button>
     </header>
+    <div id="caption" aria-live="polite" hidden></div>
+    <section id="choices" aria-label="Escolha uma brincadeira" hidden></section>
     <div id="hint" hidden>Toque para voltar a falar</div>
     <output id="message" hidden></output>
-    <button id="start">▶ &nbsp; Brincar com som</button>
+    <button id="start">
+      <svg viewBox="0 0 20 20"><path d="M5 3L16 10L5 17Z" fill="currentColor" /></svg>Brincar com som
+    </button>
     <nav aria-label="Brincadeiras"></nav>
     <script type="module" src="./main.js"></script>
   </body>

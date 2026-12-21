@@ -1,7 +1,13 @@
+import { lines, voiceFile } from './story.js';
 // ElevenLabs Livia, pt-BR, eleven_v4 clips, played in the same context as the
 // instruments. Safari's speechSynthesis can take over the microphone session.
 const labels = 'corre pula late pega senta deita danca denovo para noite dia musica'.split(' ');
 const media = {
+  gato: new URL('./media/gato.mp3', import.meta.url),
+  estrela: new URL('./media/estrela.mp3', import.meta.url),
+  bosque: new URL('./media/bosque.mp3', import.meta.url),
+  rio: new URL('./media/rio.mp3', import.meta.url),
+
   garden: new URL('./media/garden.mp3', import.meta.url),
   late: new URL('./media/puppy.mp3', import.meta.url),
   corre: new URL('./media/paws.mp3', import.meta.url),
@@ -15,7 +21,15 @@ export function createSound() {
     master,
     score,
     soundtrack,
+    background,
+    effects,
+    bed,
+    bedName,
+    bedRequest = 0,
     speech,
+    label,
+    narrative = 0,
+    labelDone = Promise.resolve(),
     speechEnd = -1,
     serial = 0;
   let muted = false,
@@ -26,9 +40,7 @@ export function createSound() {
 
   function load(id) {
     if (!samples.has(id)) {
-      const url = id.startsWith('fx:')
-        ? media[id.slice(3)]
-        : '../../voice/quintal/' + (id === 'denovo' ? 'de-novo' : id) + '.mp3';
+      const url = id.startsWith('fx:') ? media[id.slice(3)] : '../../voice/quintal/' + voiceFile(id);
       samples.set(
         id,
         fetch(url)
@@ -57,6 +69,40 @@ export function createSound() {
     osc.stop(at + length);
   }
 
+  // Always crossfade changes in the soundscape, including quick return trips.
+  async function switchBed() {
+    const request = ++bedRequest;
+    const t = ctx.currentTime;
+    if (bed) {
+      bed.amp.gain.setTargetAtTime(0, t, 0.085);
+      bed.src.stop(t + 0.45);
+      bed = null;
+    }
+    if (!bedName || muted || paused) return;
+    const buffer = await load('fx:' + bedName);
+    if (request !== bedRequest || !buffer) return;
+    const src = ctx.createBufferSource(),
+      amp = ctx.createGain();
+    src.buffer = buffer;
+    src.loop = true;
+    amp.gain.value = 0;
+    amp.gain.setTargetAtTime(0.42, ctx.currentTime, 0.18);
+    src.connect(amp).connect(background);
+    src.start();
+    bed = { src, amp };
+  }
+
+  function ambience(name) {
+    if (name === bedName) return;
+    bedName = name;
+    if (ctx) switchBed();
+  }
+
+  function duck(on) {
+    background.gain.setTargetAtTime(on ? 0.22 : 1, ctx.currentTime, on ? 0.016 : 0.19);
+    effects.gain.setTargetAtTime(on ? 0.38 : 1, ctx.currentTime, on ? 0.01 : 0.12);
+  }
+
   function sync() {
     if (!ctx) return;
     const quiet = muted || paused;
@@ -77,6 +123,11 @@ export function createSound() {
     }
     if (quiet) {
       serial++;
+      speechEnd = ctx.currentTime + 0.36;
+      narrative++;
+      label?.stop();
+      label = null;
+      duck(false);
       speech?.stop();
       speech = null;
     }
@@ -90,46 +141,101 @@ export function createSound() {
       master = ctx.createGain();
       score = ctx.createGain();
       score.gain.value = 0;
-      score.connect(master).connect(ctx.destination);
-      Object.keys(media).forEach((id) => load('fx:' + id));
+      background = ctx.createGain();
+      effects = ctx.createGain();
+      effects.connect(master);
+      score.connect(background).connect(master).connect(ctx.destination);
+      switchBed();
+      ['late', 'bounce', 'corre'].forEach((id) => load('fx:' + id));
       labels.forEach(load);
       sync();
     }
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
   }
 
-  function play(buffer, at, gain, rate = 1) {
+  function play(buffer, at, gain, bus = master) {
     const src = ctx.createBufferSource(),
       amp = ctx.createGain();
     src.buffer = buffer;
-    src.playbackRate.value = rate;
+
     amp.gain.value = gain;
-    src.connect(amp).connect(master);
+    src.connect(amp).connect(bus);
     src.start(at);
     return src;
   }
 
-  async function say(cmd) {
+  // A button always takes priority. Its label finishes before the next
+  // scene speaks, even when the scene changes during a network fetch.
+  function say(cmd) {
     if (!ctx || muted || paused || !labels.includes(cmd)) return;
     const request = ++serial;
-    const buf = await load(cmd);
-    if (!buf || request !== serial) return;
-    speech?.stop();
-    const t = ctx.currentTime;
-    speech = play(buf, t, 1);
-    speechEnd = t + buf.duration + 0.6;
-    const volume = score.gain;
-    volume.cancelScheduledValues(t);
-    volume.setTargetAtTime(0.045, t, 0.025);
-    if (music) volume.setTargetAtTime(0.22, t + buf.duration, 0.2);
+    narrate(null);
+    label?.stop();
+    labelDone = load(cmd).then((buf) => {
+      if (!buf || request !== serial) return;
+      duck(true);
+      const t = ctx.currentTime;
+      label = play(buf, t, 1);
+      speechEnd = t + buf.duration + 0.48;
+      return new Promise((done) => {
+        label.onended = () => {
+          if (request === serial) {
+            label = null;
+            duck(false);
+          }
+          done();
+        };
+      });
+    });
+    return labelDone;
+  }
+
+  async function narrate(line) {
+    const request = ++narrative;
+    if (speech) {
+      speech.stop();
+      speech = null;
+      speechEnd = ctx.currentTime + 0.36;
+      duck(false);
+    }
+    if (!ctx || muted || paused || !line || !Object.prototype.hasOwnProperty.call(lines, line)) return;
+    const [buf] = await Promise.all([load(line), labelDone]);
+    // The service worker holds the compressed story. Release decoded
+    // narration after scheduling it, keeping just the short button samples.
+    if (!labels.includes(line)) samples.delete(line);
+    if (!buf || request !== narrative) return;
+    duck(true);
+    const at = ctx.currentTime + 0.05;
+    speech = play(buf, at, 1);
+    speechEnd = at + buf.duration + 0.48;
+    speech.onended = () => {
+      if (request !== narrative) return;
+      speech = null;
+      duck(false);
+    };
+  }
+
+  function key(index) {
+    if (!ctx || paused || muted || index < 0 || index > 6) return;
+    const freq = hz([72, 74, 76, 77, 79, 81, 83][index]),
+      at = ctx.currentTime;
+    tone(at, freq, 0.95, 0.17);
+    tone(at, freq * 3.99, 0.23, 0.051);
+    tone(at, freq * 6.03, 0.093, 0.02);
   }
 
   async function effect(cmd) {
     if (!ctx || muted || paused) return;
     const t = ctx.currentTime;
     if (media[cmd]) {
-      const buf = await load('fx:' + cmd);
-      if (buf && !muted && !paused) play(buf, ctx.currentTime, cmd === 'corre' ? 0.92 : 0.73);
+      // Wait for the button's spoken cue before the puppy answers.
+      const request = serial;
+      const [buf] = await Promise.all([load('fx:' + cmd), cmd === 'late' ? labelDone : null]);
+      if (request !== serial) return;
+      if (buf && !muted && !paused) {
+        const volume = { corre: 0.88, late: 0.51, estrela: 0.57, gato: 0.69, bounce: 0.65 };
+        play(buf, ctx.currentTime, volume[cmd] ?? 0.5, effects);
+      }
     } else if (cmd === 'pula') {
       tone(t, 225, 0.38, 0.12, 'triangle', 825);
     } else if (['deita', 'senta', 'para'].includes(cmd)) {
@@ -150,12 +256,17 @@ export function createSound() {
 
   return {
     unlock,
+    ambience,
+    narrate,
+    key,
     say,
     effect,
     context: () => ctx,
     speaking: () => !!ctx && ctx.currentTime < speechEnd,
     setMuted(value) {
+      if (value === muted) return;
       muted = value;
+      if (ctx) switchBed();
       sync();
     },
     setMusic(value) {
@@ -164,7 +275,9 @@ export function createSound() {
       sync();
     },
     pause(value) {
+      if (value === paused) return;
       paused = value;
+      if (ctx) switchBed();
       sync();
     },
   };

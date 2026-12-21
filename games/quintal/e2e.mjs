@@ -37,7 +37,8 @@ try {
   const action = (cmd) => page.waitForSelector('canvas[data-action="' + cmd + '"]');
   await page.goto(process.env.E2E_URL || 'http://localhost:4173/games/quintal/');
   await action('idle');
-  await page.tap('#start');
+  await page.tap('#narrator');
+  await page.waitForTimeout(600);
   await page.tap('#mic');
   await page.evaluate(() =>
     window.recognizer.onresult({ resultIndex: 0, results: [[{ transcript: 'Pipoca dança' }]] }),
@@ -50,12 +51,27 @@ try {
     await page.tap('[data-cmd="' + cmd + '"]');
     await action(cmd === 'denovo' ? 'danca' : cmd);
   }
+  await page.tap('#map');
+  await page.tap('[data-choice=casa]');
+  await page.waitForSelector('[data-scene=casa]');
+  await page.tap('#mic');
+  await page.waitForTimeout(2200);
+  await page.evaluate(() =>
+    window.recognizer.onresult({ resultIndex: 0, results: [[{ transcript: 'bosque' }]] }),
+  );
+  await page.waitForSelector('[data-scene=bosque]');
+  await page.tap('#mic');
   await page.tap('#time');
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.tap('#music');
   await page.tap('#music');
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  const clips = await page.evaluate(async () => {
+    const cache = await caches.open((await caches.keys()).find((key) => key.startsWith('quintal:')));
+    return (await cache.keys()).filter((req) => req.url.endsWith('.mp3')).length;
+  });
+  assert.equal(clips, 39);
   await page.context().setOffline(true);
   await page.reload();
   await page.tap('[data-cmd=pula]');

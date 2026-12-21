@@ -1,3 +1,4 @@
+import { lines, voiceFile } from './story.js';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -23,12 +24,19 @@ export function quintalCache() {
         chunk.viteMetadata.importedCss.forEach(visit);
       }
       const html = bundle[page].source;
+      // The first release serves index.html cache-first. A fresh entry URL
+      // lets returning visitors open the adventure on the first tap.
+      const adventure = 'games/quintal/aventura.html';
+      this.emitFile({ type: 'asset', fileName: adventure, source: html });
+      files.add(adventure);
+      const home = bundle['index.html'];
+      home.source = home.source.replace('href="./games/quintal/"', 'href="./games/quintal/aventura.html"');
       for (const [, name] of html.matchAll(/(?:src|href)="\.\.\/\.\.\/(assets\/[^"]+)"/g)) visit(name);
 
       const worker = readFileSync(resolve('games/quintal/cache-worker.js'), 'utf8');
       const hash = createHash('sha256').update(worker).update(html);
-      for (const clip of clips) {
-        const path = `voice/quintal/${clip}.mp3`;
+      for (const clip of new Set([...clips, ...Object.keys(lines)])) {
+        const path = `voice/quintal/${voiceFile(clip)}`;
         files.add(path);
         hash.update(readFileSync(resolve('public', path)));
       }

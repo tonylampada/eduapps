@@ -11,6 +11,25 @@ export const buttons = {
   denovo: ['🔁', 'De novo'],
 };
 const extra = {
+  casa: 'casa',
+  casinha: 'casa',
+  gato: 'casa',
+  gata: 'casa',
+  mel: 'casa',
+  bosque: 'bosque',
+  floresta: 'bosque',
+  coelho: 'bosque',
+  tico: 'bosque',
+  piano: 'piano',
+  tocar: 'piano',
+  quintal: 'quintal',
+  volta: 'quintal',
+  cachoeira: 'agua',
+  agua: 'agua',
+  rio: 'agua',
+  cogumelo: 'cogumelo',
+  danca: 'danca',
+  dancar: 'danca',
   denovo: 'denovo',
   mais: 'denovo',
   repete: 'denovo',
@@ -31,23 +50,13 @@ export function spot(text) {
     .flatMap((word) => extra[word] || dogWords(word));
 }
 
-const stories = [
-  ['late', 'pega', 'senta'],
-  ['corre', 'pula', 'deita'],
-  ['senta', 'danca', 'pula'],
-  ['pega', 'corre', 'late'],
-  ['deita', 'pula', 'danca'],
-];
 const lengths = { late: 1.2, senta: 2.6, deita: 3.1, danca: 4.44, corre: 3.9, pula: 3.8, pega: 3.4 };
 
-// Autonomous clips leave time for a reply. A visitor can interrupt any clip,
-// including a jump. Only spoken sequences queue up, never the idle story.
+// The story owns the timeline. Short gestures can interrupt a scene without
+// losing the current path, and replay never requires another spoken prompt.
 export function director(onStart) {
-  let story = 0,
-    step = 0,
-    pending = [],
+  let pending = [],
     elapsed = 0,
-    wait = 2.4,
     last = 'pula',
     action = 'idle';
   function begin(cmd) {
@@ -56,32 +65,27 @@ export function director(onStart) {
     onStart(cmd);
   }
   return {
+    get busy() {
+      return action !== 'idle';
+    },
     ask(commands) {
-      pending = commands.map((c) => (c === 'denovo' ? last : c)).slice(0, 4);
-      if (pending.includes('para')) {
+      pending = commands
+        .map((c) => (c === 'denovo' ? last : c))
+        .filter((c) => lengths[c])
+        .slice(0, 4);
+      if (commands.includes('para')) {
         pending = [];
         action = 'idle';
-        elapsed = 0;
-        wait = 8;
       } else if (pending.length) begin(pending.shift());
     },
     advance(dt) {
+      if (action === 'idle') return ['idle', 0];
       elapsed += dt;
-      if (action === 'idle' && elapsed >= wait) {
-        begin(stories[story][step++]);
-        if (step === stories[story].length) {
-          step = 0;
-          story = (story + 1) % stories.length;
-        }
-      } else if (elapsed >= lengths[action]) {
+      if (elapsed >= lengths[action]) {
         if (pending.length) begin(pending.shift());
-        else {
-          action = 'idle';
-          elapsed = 0;
-          wait = step ? 2.4 : 4;
-        }
+        else action = 'idle';
       }
-      return [action, elapsed / (lengths[action] || wait)];
+      return [action, action === 'idle' ? 0 : elapsed / lengths[action]];
     },
   };
 }

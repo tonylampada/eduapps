@@ -1,11 +1,13 @@
+import { gardenFloor } from './garden-floor.js';
+import { porch } from './garden-house.js';
 import * as T from 'three';
 
 // Bake the garden once. Reuse the same primitive buffers even for the tiny
-// flowers, and keep the result indexed so the whole lawn costs one draw.
+// flowers, and keep the result indexed so each static cluster costs one draw.
 function bakery() {
   const cube = new T.BoxGeometry();
-  const ball = new T.SphereGeometry(1, 14, 10);
-  const bud = new T.SphereGeometry(1, 7, 5);
+  const ball = new T.SphereGeometry(1, 12, 8);
+  const bud = new T.SphereGeometry(1, 6, 4);
   const tube = new T.CylinderGeometry(1, 1, 1, 10);
   const cone = new T.ConeGeometry(1, 1, 8);
   const model = new T.Object3D();
@@ -42,7 +44,8 @@ function bakery() {
       g.setAttribute(key, new T.Float32BufferAttribute(data, 3));
       data.length = 0;
     }
-    g.setIndex(index.splice(0));
+    g.setIndex(index);
+    index.length = 0;
     const mesh = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true }));
     parent.add(mesh);
     return mesh;
@@ -57,81 +60,25 @@ function bakery() {
   };
 }
 
-// Soft contact shade pooled into one transparent mesh, no shadow map.
-function shadows(parent) {
-  const vertices = [],
-    colors = [],
-    indices = [];
-  const c = new T.Color(0x17422f);
-  function shade(x, z, w, d, strength = 0.36) {
-    const start = vertices.length / 3;
-    const slices = 16;
-    for (let j = 0; j <= 4; j++) {
-      for (let i = 0; i < slices; i++) {
-        const a = (i * Math.PI * 2) / slices;
-        vertices.push(x + (Math.cos(a) * w * j) / 4, 0.009, z + (Math.sin(a) * d * j) / 4);
-        colors.push(c.r, c.g, c.b, strength * (1 - (j * j) / 16) ** 2);
-        if (j) {
-          const k = start + j * slices + i,
-            l = start + j * slices + ((i + 1) % slices);
-          indices.push(k - slices, l, k, l, k - slices, l - slices);
-        }
-      }
-    }
-  }
-  function bake() {
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
-    g.setAttribute('color', new T.Float32BufferAttribute(colors, 4));
-    g.setIndex(indices);
-    parent.add(
-      new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })),
-    );
-  }
-  return { shade, bake };
-}
-
 export function createYard(scene) {
-  const { box, egg, dot, rod, tip, bake } = bakery();
-  const ground = shadows(scene);
-  const { shade } = ground;
+  const shapes = bakery();
+  const { box, egg, dot, rod, tip, bake } = shapes;
+
   let seed = 118;
   const rand = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
   const pick = (palette) => palette[Math.floor(rand() * palette.length)];
 
-  // A sunlit clearing, shaded at the edges beneath the fruit trees.
-  const field = new T.PlaneGeometry(24, 24, 40, 40).rotateX(-Math.PI / 2);
-  const lawn = new T.Color(),
-    sun = new T.Color(0xb4e65d);
-  const { position } = field.attributes;
-  field.setAttribute('color', new T.BufferAttribute(new Float32Array(position.count * 3), 3));
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i),
-      z = position.getZ(i);
-    const a = (x - 0.2 * Math.sin(2 * z)) / 5.5,
-      b = (z + 0.1 * Math.cos(x)) / 4.6;
-    const weight = Math.exp(-1.15 * (a * a + b * b));
-    lawn.set(0x46ac65).lerp(sun, weight);
-    position.setY(i, 0);
-    field.attributes.color.setXYZ(i, lawn.r, lawn.g, lawn.b);
+  const ground = gardenFloor(scene, rand, pick);
+  const { shade } = ground;
+  const cream = 0xfff4cd;
+  // Keep the right-hand trail unobstructed all the way into the forest.
+  for (let i = -6; i <= 0; i++) {
+    egg(pick([0x7cabe1, 0x79c6d9, 0x79b0cf]), i * 5 - 14, -1, -23, 9, 5 + rand() * 2.5, 6);
+    egg(pick([0x72cb96, 0x55b88e]), i * 4 - 10, -1, -15, 5, 3.4 + rand() * 1.5, 3);
   }
-  scene.add(new T.Mesh(field, new T.MeshLambertMaterial({ vertexColors: true })));
-  for (let i = 0; i < 230; i++) {
-    const x = rand() * 9 - 4.5,
-      z = rand() * 6 - 3,
-      s = 0.025 + rand() * 0.075;
-    dot(pick([0xb2e75b, 0x8dd451, 0xb8e864]), x, 0.002, z, s, 0.003, s * 0.52);
-  }
-
-  // Blue-green hills, hedges and orchard.
-  for (let i = -4; i <= 4; i++) {
-    egg(pick([0x7cabe1, 0x79c6d9, 0x79b0cf]), i * 5, -1, -17, 7, 3 + rand() * 2.2, 5);
-    egg(pick([0x71c887, 0x54bd8d]), i * 4, -1, -11, 5, 2.4 + rand() * 1.4, 3);
-  }
-  for (let i = -12; i <= 12; i++) {
-    const x = i * 0.73,
-      h = 0.7 + rand();
-    egg(pick([0x359979, 0x53ae62, 0x7fc958]), x, 0.52, -6.1, 1, h, 1.2);
+  for (let i = -6; i <= 4; i++) {
+    const h = 1 + rand();
+    egg(pick([0x268377, 0x53ae62, 0x7fc958]), i * 0.81, 0.52, -9.77, 1, h, 1.2);
   }
   function tree(x, z, h) {
     shade(x - 0.44, z + 0.33, 2.4, 1.4, 0.66);
@@ -151,21 +98,53 @@ export function createYard(scene) {
       dot(0xbade3d, x + dx + 0.05, y + 0.126, depth, 0.081, 0.032, 0.044, 0.58);
     }
   }
-  tree(-5.6, -3.5, 3.95);
-  tree(5.3, -3.4, 4.3);
-  tree(3.45, -7.4, 3.36);
-  tree(-3.65, -8, 3.2);
 
-  const cream = 0xfff4cd;
-  for (const y of [0.33, 0.99]) box(0xe8b681, 0, y, -4.98, 17, 0.17, 0.15);
-  for (let i = -19; i <= 19; i++) {
-    const h = 1.08 + 0.075 * Math.cos(i * 0.8),
-      x = i * 0.45;
-    box(cream, x, h / 2, -4.85, 0.36, h, 0.12);
-    dot(cream, x, h, -4.85, 0.18, 0.14, 0.06);
-    dot(0xce965e, x, 0.99, -4.775, 0.03, 0.03, 0.018);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 9; i++)
+      egg(
+        i % 2 ? 0x33955e : 0x69bd46,
+        11.81 * side,
+        0.4,
+        -7 + i * 1.2,
+        1.22,
+        1.38 + 0.29 * Math.cos(i * 2),
+        1.24,
+      );
+    egg(0x60bf9f, side * 16, 0.32, -1, 3.92, 3.04, 9.03);
   }
-
+  tree(-12.18, -2.84, 4.74);
+  tree(12.26, -2.84, 4.09);
+  tree(2.59, -8.31, 4.97);
+  tree(-1.45, -9, 3.7);
+  // Segmented fence beyond the pond, with a scalloped string of pennants.
+  for (const y of [0.39, 1.06]) box(0xd2935b, 0.5, y, -8.28, 7.25, 0.14, 0.16);
+  for (let i = -6; i <= 8; i++) {
+    const h = 1.22 + 0.055 * Math.cos(i * 0.71);
+    box(cream, i * 0.485, h / 2, -8.16, 0.374, h, 0.121);
+    dot(cream, i * 0.485, h, -8.16, 0.187, 0.16, 0.061);
+  }
+  for (const s of [-1, 1]) {
+    const x = 0.36 + s * 3;
+    rod(0x9e5733, x, 1.67, -7.8, 0.074, 3.34, 0.074);
+    dot(0xffad39, x, 3.35, -7.8, 0.141, 0.141, 0.141);
+  }
+  for (let i = -6; i <= 6; i++) {
+    const x = 0.36 + i * 0.46,
+      y = 2.61 + 0.015 * i * i;
+    const a = Math.atan(0.065 * i);
+    box(0x804530, x, y, -7.8, 0.496, 0.039, 0.042, a);
+    tip(
+      [0xff6346, 0xffba28, 0x43d8d9, 0xff6176][(i + 6) % 4],
+      x,
+      y - 0.212,
+      -7.8,
+      0.193,
+      0.44,
+      0.027,
+      Math.PI + a,
+    );
+  }
+  bake(scene);
   // Planked cottage, deeply recessed arched door and bone crest.
   function cottage(x, z) {
     shade(x - 0.37, z + 0.52, 2.65, 1.93, 0.76);
@@ -198,54 +177,148 @@ export function createYard(scene) {
     for (const s of [-1, 1])
       for (const j of [-1, 1]) dot(cream, x + s * 0.307, 1.81 + j * 0.072, z + 1, 0.102, 0.102, 0.067);
   }
-  cottage(-3.35, -2.8);
+  cottage(-3.7, -3);
+  const kennel = bake(scene);
 
   // Low flower beds frame the central play space.
-  function flowers(x, z) {
-    shade(x, z, 1.4, 0.82, 0.46);
-    for (let j = 0; j < 5; j++) {
+  function flowers(x, z, base = 0) {
+    if (!base) shade(x, z, 1.4, 0.82, 0.46);
+    for (let j = 0; j < 4; j++) {
       dot(
         pick([0x429b53, 0x67bd37, 0x4cb047]),
         x + rand() - 0.5,
-        0.19,
+        base + 0.19,
         z - rand() * 0.4,
         0.48,
         0.23 + rand() * 0.48,
         0.48,
       );
     }
-    for (let j = 0; j < 7; j++) {
+    for (let j = 0; j < 6; j++) {
       const px = x + rand() * 1.6 - 0.8,
         pz = z + 0.28 + rand() * 0.25,
-        y = 0.21 + rand() * 0.39;
-      rod(0x489636, px, y / 2, pz, 0.016, y, 0.016);
+        y = 0.27 + rand() * 0.36;
+      rod(0x489636, px, base + y / 2, pz, 0.016, y, 0.016);
       const petal = pick([0xfffefa, 0xff6688, 0xfff2c1, 0xff9162, 0xffcf23]);
       for (let p = 0; p < 5; p++) {
         const a = (p * 2 * Math.PI) / 5;
-        dot(petal, px + Math.sin(a) * 0.085, y + Math.cos(a) * 0.085, pz, 0.05, 0.085, 0.047, -a);
+        dot(petal, px + Math.sin(a) * 0.085, base + y + Math.cos(a) * 0.085, pz, 0.05, 0.085, 0.047, -a);
       }
-      dot(0xffa51a, px, y, pz + 0.04, 0.072, 0.072, 0.056);
+      dot(0xffa51a, px, base + y, pz + 0.04, 0.072, 0.072, 0.056);
     }
   }
-  for (const x of [-5.3, -1, 1.3, 3.1, 4.9]) flowers(x, -4.21);
-  for (const s of [-1, 1]) {
-    flowers(s * 4.85, -0.8);
-    flowers(s * 4.1, 1.45);
-    flowers(s * 3.1, 2.45);
+
+  const lightHouse = porch(scene, shapes, flowers);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const x = side * (3.2 + 0.36 * i),
+        z = 2.41 + 0.07 * i;
+      shade(x, z, 0.5, 0.31, 0.38);
+      for (const k of [-1, 0, 1])
+        dot(k === 0 ? 0xa1ce35 : 0x5cb344, x + k * 0.088, 0.12, z, 0.096, 0.243, 0.082, -k * 0.66);
+      dot(0xfff1c3, x, 0.28, z, 0.103, 0.111, 0.103);
+      dot(0xffb432, x, 0.315, z + 0.064, 0.061, 0.056, 0.061);
+    }
   }
-  for (let j = 0; j < 58; j++) {
-    const x = rand() * 11 - 5.5,
-      z = rand() * 7 - 4;
-    if (Math.abs(x) < 2.7 && z > -2.2 && z < 1.9) continue;
+
+  for (const [x, z] of [
+    [-1.97, -3.35],
+    [-3.88, -5.61],
+    [-9.47, -3.27],
+    [-9.26, -5.67],
+    [-8.5, 0.22],
+    [-5.9, 2.55],
+    [5.89, 2.49],
+    [8.8, -0.66],
+    [10.09, -3.42],
+    [3.42, -6.92],
+    [2.29, -5.81],
+    [-2.12, -6.68],
+    [-1.2, -7.24],
+    [0.2, -7.56],
+  ])
+    flowers(x, z);
+  for (let i = 0; i < 179; i++) {
+    const x = rand() * 21 - 10.5,
+      z = rand() * 10 - 6;
+    if (z > -2.5 && z < 1.8 && Math.abs(x) < 8) continue;
+    if (z < 0 && ((x < -5 && x > -8.6) || (x > 0 && x < 9.7))) continue;
     for (const s of [-1, 0, 1])
-      tip(0x7bc538, x + s * 0.054, 0.06, z, 0.041, 0.12 + rand() * 0.1, 0.039, -s * 0.42);
+      tip(
+        pick([0x8bd330, 0x69c246, 0xaee35b]),
+        x + s * 0.054,
+        0.06,
+        z,
+        0.041,
+        0.12 + rand() * 0.1,
+        0.039,
+        -s * 0.42,
+      );
+  }
+  const pondX = -0.04,
+    pondZ = -5.68;
+  shade(pondX, pondZ, 3.36, 2.15, 0.69);
+  for (let i = 0; i < 27; i++) {
+    const a = (i * Math.PI * 2) / 27,
+      x = pondX + Math.cos(a) * 2.08,
+      z = pondZ + Math.sin(a) * 1.21;
+    dot(
+      pick([0xc99862, 0xffda8b, 0xe3b57f, 0xbfaba3]),
+      x,
+      0.045,
+      z,
+      0.21 + rand() * 0.14,
+      0.12 + rand() * 0.14,
+      0.264,
+      a * 0.08,
+      a,
+    );
+    if (i % 4 === 2) {
+      rod(0x589644, x, 0.311, z, 0.02, 0.63, 0.02, 0.11);
+      rod(0x994b23, x - 0.045, 0.634, z, 0.059, 0.29, 0.059, 0.11);
+    }
+  }
+  for (const s of [-1, 1]) {
+    const x = pondX + s * 1.26,
+      z = pondZ + s * 0.33;
+    egg(0x7dc938, x, 0.091, z, 0.298, 0.046, 0.266);
+    for (let i = 0; i < 6; i++)
+      dot(
+        0xff82b0,
+        x + 0.107 * Math.cos(i),
+        0.152,
+        z + 0.107 * Math.sin(i),
+        0.062,
+        0.124,
+        0.06,
+        -0.53 * Math.cos(i),
+      );
+    dot(0xffc936, x, 0.218, z, 0.074, 0.066, 0.071);
   }
   bake(scene);
+  egg(0x4edfd8, pondX, 0.012, pondZ, 2.09, 0.042, 1.215);
+  egg(0x25a9d3, pondX, 0.021, pondZ, 1.78, 0.047, 0.933);
+  egg(0x1e97c4, pondX, 0.025, pondZ, 1.28, 0.05, 0.696);
+  const water = bake(scene);
+  for (let i = 0; i < 15; i++) {
+    const a = i * 2.4,
+      r = 0.43 + rand() * 0.46;
+    dot(0xb7fcff, Math.sin(a) * r * 1.86, 0.084, Math.cos(a) * r, 0.054 + rand() * 0.145, 0.008, 0.023);
+  }
+  const glitter = bake(scene);
+  egg(0xffce32, 0, 0.14, 0, 0.32, 0.205, 0.211);
+  egg(0xffdc4e, -0.181, 0.414, 0, 0.202, 0.199, 0.201);
+  egg(0xff8e24, -0.374, 0.373, 0, 0.104, 0.059, 0.141);
+  dot(0xffd12e, 0.245, 0.223, 0, 0.132, 0.062, 0.074, 0.6);
+  for (const s of [-1, 1]) {
+    dot(0x442636, -0.264, 0.46, 0.165 * s, 0.041, 0.055, 0.039);
+    egg(0xffae2d, 0.081, 0.177, 0.196 * s, 0.182, 0.118, 0.045, 0.29);
+  }
+  const duck = bake(scene);
   ground.bake();
-
-  for (const x of [-9, -2.2, 6.2]) {
-    const z = -13,
-      y = 3.28 + rand() * 0.39;
+  for (const x of [-16, -10, -4.9]) {
+    const z = -20,
+      y = 4.21 + rand() * 0.39;
     egg(0xfff9f5, x, y, z, 2.3, 0.36, 0.64);
     egg(0xfff9f5, x - 0.45, y + 0.35, z, 0.91, 0.87, 0.8);
     egg(0xfff9f5, x + 0.6, y + 0.19, z, 0.86, 0.65, 0.7);
@@ -264,7 +337,7 @@ export function createYard(scene) {
     return { insect, wings };
   });
   const lights = [];
-  for (let i = 0; i < 36; i++) lights.push(rand() * 10 - 5, 0.25 + rand() * 3, -rand() * 4);
+  for (let i = 0; i < 66; i++) lights.push(rand() * 19 - 9.5, 0.25 + rand() * 3, -rand() * 7);
   const stars = new T.BufferGeometry();
   stars.setAttribute('position', new T.Float32BufferAttribute(lights, 3));
   const glow = new T.Points(
@@ -280,7 +353,23 @@ export function createYard(scene) {
   scene.add(glow);
 
   return {
-    update(t, night = 0) {
+    update(t, night = 0, camera, dog) {
+      if (camera && dog) {
+        const ratio = (-3 - dog.z) / (camera.position.z - dog.z);
+        const sight = dog.x + ratio * (camera.position.x - dog.x);
+        kennel.visible = ratio < 0 || ratio >= 1 || Math.abs(sight + 3.7) > 2.5;
+      }
+      lightHouse(night);
+      duck.position.set(
+        pondX + 0.68 * Math.cos(t * 0.86),
+        0.052 + 0.024 * Math.sin(t * 3.1),
+        pondZ + 0.385 * Math.sin(t * 0.86),
+      );
+      duck.rotation.y = Math.PI * 0.5 - t * 0.86;
+      duck.rotation.x = 0.094 * Math.cos(t * 3);
+      water.scale.y = 1 + 0.052 * Math.sin(t * 3.85);
+      glitter.position.set(0.092 * Math.sin(t * 2) + pondX, 0, pondZ);
+
       clouds.position.x = Math.sin(t * 0.065) * 2;
       glow.visible = night > 0.01;
       glow.material.opacity = night * (0.82 + 0.17 * Math.sin(3 * t));
@@ -288,9 +377,9 @@ export function createYard(scene) {
       butterflies.forEach(({ insect, wings }, i) => {
         const a = t * 0.64 + i * 2.1;
         insect.position.set(
-          3.6 * Math.sin(a * 0.67),
+          4.8 * Math.sin(a * 0.67),
           1.92 + 0.68 * Math.sin(a) + 0.1 * Math.sin(5 * a),
-          -2.2 + 0.82 * Math.cos(a),
+          -1.6 + 0.82 * Math.cos(a),
         );
         insect.rotation.z = 0.43 * Math.sin(a * 2.1);
         insect.scale.setScalar(1 - night);

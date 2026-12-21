@@ -1,3 +1,5 @@
+import { adventure, lines, destinations } from './story.js';
+import { icon } from './icons.js';
 import { createEar } from '../../lib/voice/ear.js';
 import { createSound } from './sound.js';
 import { makeWorld } from './world.js';
@@ -18,7 +20,7 @@ function note(text) {
 const sound = createSound();
 let world;
 try {
-  world = makeWorld(canvas, sound.effect);
+  world = makeWorld(canvas, sound);
 } catch (err) {
   start.hidden = true;
   message.textContent = 'O quintal precisa de WebGL 2. Tente abrir no Safari ou no Chrome atualizado.';
@@ -36,15 +38,84 @@ function toggle(el, state, label) {
   el.setAttribute('aria-pressed', String(state));
   el.setAttribute('aria-label', label);
 }
+const choices = $('#choices'),
+  caption = $('#caption');
+let mapTimer = 0,
+  narrating = true,
+  mapOpen = false,
+  engaged = false,
+  freeze = 0,
+  captionClock = 0;
+function showChoices(state) {
+  const list = mapOpen ? ['quintal', 'casa', 'bosque'] : state.choices || [];
+  choices.replaceChildren();
+  choices.hidden = !list.length;
+  start.hidden = engaged || !!list.length;
+  toggle($('#map'), mapOpen, mapOpen ? 'Fechar mapa' : 'Escolher lugar');
+  for (const cmd of list) {
+    const b = document.createElement('button');
+    b.dataset.choice = cmd;
+    b.innerHTML =
+      '<span aria-hidden="true">' + icon(cmd) + '</span>' + (destinations[cmd] || buttons[cmd][1]);
+    b.onclick = () => act([cmd], true);
+    choices.append(b);
+  }
+}
+function tell(state) {
+  const text = lines[state.line];
+  caption.hidden = !text || (!narrating && !state.choices);
+  caption.textContent = text || '';
+  captionClock = state.choices ? Infinity : 5;
+  sound.narrate(narrating ? state.line : null);
+}
+function ambience(s) {
+  const z = s.at?.[1] ?? s.path?.[0][1] ?? 0;
+  sound.ambience(
+    s.id === 'rio' || s.id === 'premiorio' ? 'rio' : z < -9 || s.id === 'bosque' ? 'bosque' : null,
+  );
+}
+const story = adventure((state) => {
+  canvas.dataset.scene = state.id;
+  mapOpen = false;
+  freeze = 0;
+  play.ask(['para']);
+  showChoices(state);
+  tell(state);
+  ambience(state);
+  if (state.action) play.ask([state.action]);
+});
+story.go('inicio');
+$('#map').onclick = () => {
+  engage();
+  mapOpen = !mapOpen;
+  mapTimer = 10;
+  showChoices(story.state);
+};
+$('#narrator').onclick = () => {
+  engage();
+  narrating = !narrating;
+  toggle($('#narrator'), narrating, narrating ? 'Desligar narração' : 'Ligar narração');
+  tell(story.state);
+};
+
 function audio(on) {
+  const first = !engaged;
+  engaged = true;
   start.hidden = true;
   audible = on;
   if (on) sound.unlock();
   sound.setMuted(!on);
+  if (on) {
+    ambience(story.state);
+    if (first) {
+      if (story.state.id === 'inicio') story.state.elapsed = 0;
+      tell(story.state);
+    }
+  }
   toggle($('#sound'), on, on ? 'Desligar som' : 'Ligar som');
 }
 function engage() {
-  if (!start.hidden) audio(true);
+  if (!engaged) audio(true);
   else if (audible) sound.unlock();
 }
 function act(commands, tapped = false) {
@@ -54,9 +125,14 @@ function act(commands, tapped = false) {
   }
   const moves = [];
   for (const cmd of commands) {
+    if (story.choose(cmd)) continue;
+    if (destinations[cmd]) {
+      story.go(cmd, true);
+      continue;
+    }
     if (cmd === 'noite' || cmd === 'dia') {
       night = cmd === 'noite';
-      $('#time').textContent = night ? '☀️' : '🌙';
+
       $('#time').setAttribute('aria-label', night ? 'Dia' : 'Noite');
       sound.effect(cmd);
     } else if (cmd === 'musica') {
@@ -70,13 +146,16 @@ function act(commands, tapped = false) {
       setTimeout(() => button.classList.remove('hit'), 550);
     }
   }
-  if (moves.length) play.ask(moves);
+  if (moves.length) {
+    play.ask(moves);
+    freeze = moves.includes('para') ? 8 : 0;
+  }
 }
 
-for (const [cmd, [icon, title]] of Object.entries(buttons)) {
+for (const [cmd, [, title]] of Object.entries(buttons)) {
   const b = document.createElement('button');
   b.dataset.cmd = cmd;
-  b.innerHTML = '<span aria-hidden="true">' + icon + '</span>' + title;
+  b.innerHTML = '<span aria-hidden="true">' + icon(cmd) + '</span>' + title;
   b.onclick = () => act([cmd], true);
   $('nav').append(b);
 }
@@ -140,8 +219,22 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   t += dt;
   last = now;
+  freeze = Math.max(0, freeze - dt);
+  captionClock -= dt;
+  if (captionClock <= 0) caption.hidden = true;
+  if (mapOpen && (mapTimer -= dt) <= 0) {
+    mapOpen = false;
+    showChoices(story.state);
+  }
+  // Keep the shot long enough to see a requested trick finish.
+  const hold = play.busy && !story.state.out && story.state.elapsed + dt >= story.state.seconds;
+  if (!freeze && !mapOpen && !hold) story.advance(dt);
+  const state = story.state;
   const [cmd, p] = play.advance(dt);
-  world.draw(t, dt, cmd, p, night);
+  const fadeIn = state.in || state.cut ? 1 - state.elapsed / 0.46 : 0;
+  const fadeOut = state.out ? 1 - (state.seconds - state.elapsed) / 0.45 : 0;
+  $('#fade').style.opacity = Math.max(0, fadeIn, fadeOut);
+  world.draw(t, dt, cmd, p, night, state);
   if (canvas.dataset.action !== cmd) canvas.dataset.action = cmd;
 }
 document.addEventListener('visibilitychange', () => {

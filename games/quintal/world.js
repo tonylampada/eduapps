@@ -1,3 +1,6 @@
+import { createRoom } from './room.js';
+import { createForest } from './forest.js';
+import { journey } from './journey.js';
 import * as T from 'three';
 import { createYard } from './yard.js';
 import { createPuppy } from './puppy.js';
@@ -6,7 +9,8 @@ const { sin, cos, PI } = Math;
 const clamp = (x) => Math.min(1, Math.max(0, x));
 const ease = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x));
 
-export function makeWorld(canvas, effect) {
+export function makeWorld(canvas, sound) {
+  const effect = sound.effect;
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(40, 1, 0.1, 55);
@@ -20,7 +24,13 @@ export function makeWorld(canvas, effect) {
   const rim = new T.DirectionalLight(0xfff5ce, 1.25);
   rim.position.set(3, 4, -5);
   scene.add(sun, ambient, rim);
-  const yard = createYard(scene),
+  const garden = new T.Group(),
+    woods = new T.Group(),
+    interior = new T.Group();
+  scene.add(garden, woods, interior);
+  const yard = createYard(garden),
+    forest = createForest(woods),
+    room = createRoom(interior),
     puppy = createPuppy(),
     dog = puppy.root;
   scene.add(dog);
@@ -75,8 +85,10 @@ export function makeWorld(canvas, effect) {
       0.17,
       0.76 * sin((i * PI) / 3),
     );
-  shadow(0.96).position.set(2.5, 0.015, -1);
+  const padShade = shadow(0.96);
+  padShade.position.set(2.5, 0.015, -1);
 
+  const travel = journey(scene, camera, sound, shadow);
   const paper = new T.InstancedMesh(new T.BoxGeometry(0.075, 0.14, 0.024), new T.MeshBasicMaterial(), 64);
   paper.frustumCulled = false;
   scene.add(paper);
@@ -119,7 +131,7 @@ export function makeWorld(canvas, effect) {
     portrait = w / h < 1;
     camera.aspect = w / h;
     camera.position.set(0, 3.2, 8);
-    camera.fov = Math.max(40, (2 * Math.atan(0.415 / camera.aspect) * 180) / PI);
+    camera.fov = Math.max(43, (2 * Math.atan(0.415 / camera.aspect) * 180) / PI);
     camera.lookAt(0, portrait ? 0.48 : 1, 0);
     camera.updateProjectionMatrix();
     // Bound fill cost on Retina. Resize the drawing buffer only on layout changes.
@@ -131,7 +143,14 @@ export function makeWorld(canvas, effect) {
   const ray = new T.Raycaster();
   function pick(x, y) {
     ray.setFromCamera({ x: (2 * x) / canvas.clientWidth - 1, y: 1 - (2 * y) / canvas.clientHeight }, camera);
-    const hit = ray.intersectObjects([dog, ball, pad], true)[0]?.object;
+    const picks = [dog, ...travel.companions.filter((a) => a.root.visible).map((a) => a.root)];
+    if (pad.visible) picks.push(pad);
+    if (ball.visible) picks.push(ball);
+    const hit = ray.intersectObjects(picks, true)[0]?.object;
+    for (const friend of travel.companions) {
+      for (let obj = hit; obj; obj = obj.parent)
+        if (obj === friend.root) return friend.kind === 'cat' ? 'danca' : 'pula';
+    }
     if (hit === ball || hit?.parent === ball) return 'pega';
     if (hit?.parent === pad) return 'pula';
     if (hit) return 'late';
@@ -150,7 +169,7 @@ export function makeWorld(canvas, effect) {
     prize = false;
     effect(cmd);
   };
-  function draw(t, dt, action, p, isNight) {
+  function draw(t, dt, action, p, isNight, state) {
     slow = Math.max(0, slow + (dt > 0.045 ? 1 : -1));
     if (slow > 45 && quality > 0.65) {
       quality *= 0.8;
@@ -164,7 +183,27 @@ export function makeWorld(canvas, effect) {
     ambient.color.lerpColors(dayFill, nightFill, night);
     sun.intensity = 2.1 - night * 1.3;
     rim.intensity = 1.25 + night * 0.4;
-    yard.update(t, night);
+    const {
+      origin,
+      turn: heading,
+      step,
+      cut,
+      piano,
+      key,
+    } = travel.place(state, t, dt, puppy.root, action, p);
+    interior.visible = !!state.room;
+    garden.visible = !state.room && origin.z > -12;
+    woods.visible = !state.room && origin.x > -2;
+    if (interior.visible) {
+      room(night, key);
+      ambient.intensity = 2.15;
+      sun.intensity = 1.68;
+    } else ambient.intensity = 1.85;
+    if (garden.visible) yard.update(t, night, camera, origin);
+    if (woods.visible) forest.update(t, night);
+    const inYard = !state.room && !state.at && !state.path;
+    pad.visible = padShade.visible = garden.visible;
+    ball.visible = ballShade.visible = inYard || action === 'pega';
     let x = 0,
       z = 0.08,
       y = 0,
@@ -177,9 +216,16 @@ export function makeWorld(canvas, effect) {
     mat.position.y = 0.34;
     if (action === 'corre') {
       const a = p * 2 * PI;
-      x = 2.75 * sin(a);
-      z = -1.65 * sin(a) ** 2;
+      x = (inYard ? 2.75 : 1.23) * sin(a);
+      z = (inYard ? -1.65 : 0.55) * sin(a) ** 2;
       turn = Math.atan2(cos(a), -0.6 * sin(2 * a) + 0.22) * sin(PI * p) ** 0.35;
+    } else if (action === 'pula' && !inYard) {
+      phase = (p * 3) % 1;
+      y = 4 * phase * (1 - phase) * (1 + p * 0.7);
+      if (Math.floor(p * 3) > bounced) {
+        bounced++;
+        effect('bounce');
+      }
     } else if (action === 'pula') {
       const across = ease(p / 0.26) - ease((p - 0.76) / 0.24);
       x = 2.5 * across;
@@ -218,12 +264,28 @@ export function makeWorld(canvas, effect) {
         prize = true;
       }
     }
-    const follow = 1 - Math.exp(-dt * 19);
+    const follow = cut ? 1 : 1 - Math.exp(-dt * 19);
+    if (action === 'idle') {
+      turn = heading;
+      if (step) pose = state.p < 0.22 || state.p > 0.78 || state.seconds < 4 ? 'walk' : 'corre';
+      else if (piano) {
+        pose = 'danca';
+        phase = state.p;
+      }
+    }
+    x += origin.x;
+    z += origin.z;
+    y += origin.y;
+    if (action === 'pega' || inYard) {
+      bx += origin.x;
+      bz += origin.z;
+    }
+    if (cut) burst = 10;
     dog.position.lerp(target.set(x, y, z), follow);
-    yaw += (turn - yaw) * follow;
+    yaw += Math.atan2(sin(turn - yaw), cos(turn - yaw)) * follow;
     dog.rotation.y = yaw;
     puppy.update(t, pose, phase);
-    shade.position.set(dog.position.x, 0.021, dog.position.z);
+    shade.position.set(dog.position.x, 0.052, dog.position.z);
     shade.material.opacity = 0.44 / (1 + y);
     shade.scale.set(1, 1.26, 1);
     ball.position.lerp(target.set(bx, by, bz), follow);

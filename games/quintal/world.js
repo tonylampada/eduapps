@@ -1,3 +1,4 @@
+import { createStage } from './stage.js';
 import { createRoom } from './room.js';
 import { createForest } from './forest.js';
 import { journey } from './journey.js';
@@ -125,6 +126,9 @@ export function makeWorld(canvas, sound) {
   const padShade = shadow(0.96);
   padShade.position.set(2.5, 0.015, -1);
 
+  const stage = createStage(scene, camera, puppy, shade, sound);
+  let special = false,
+    train = false;
   const travel = journey(scene, camera, sound, shadow);
   const paper = new T.InstancedMesh(new T.BoxGeometry(0.075, 0.14, 0.024), new T.MeshBasicMaterial(), 64);
   paper.frustumCulled = false;
@@ -178,7 +182,18 @@ export function makeWorld(canvas, sound) {
   resize();
   addEventListener('resize', resize);
   const ray = new T.Raycaster();
+  const hand = new T.Vector3(),
+    plane = new T.Plane(new T.Vector3(0, 0, 1), 0.4);
+  function guide(event) {
+    if (!event) return stage.guide(null);
+    ray.setFromCamera(
+      { x: (2 * event.clientX) / canvas.clientWidth - 1, y: 1 - (2 * event.clientY) / canvas.clientHeight },
+      camera,
+    );
+    stage.guide(ray.ray.intersectPlane(plane, hand));
+  }
   function pick(x, y) {
+    if (train) return;
     ray.setFromCamera({ x: (2 * x) / canvas.clientWidth - 1, y: 1 - (2 * y) / canvas.clientHeight }, camera);
     const picks = [dog, ...travel.companions.filter((a) => a.root.visible).map((a) => a.root)];
     if (pad.visible) picks.push(pad);
@@ -221,6 +236,34 @@ export function makeWorld(canvas, sound) {
     ambient.color.lerpColors(dayFill, nightFill, night);
     sun.intensity = 2.1 - night * 1.3;
     rim.intensity = 1.25 + night * 0.4;
+    train = state.episode === 'estacao';
+    if (state.episode) {
+      special = true;
+      for (const friend of travel.companions) friend.root.visible = friend.shade.visible = false;
+      travel.hide();
+      ball.visible = ballShade.visible = pad.visible = padShade.visible = paper.visible = false;
+      garden.visible = !state.room && !train;
+      woods.visible = state.id === 'copas' || (garden.visible && state.episode !== 'balao');
+      interior.visible = !!state.room;
+      if (interior.visible) room(night, -1);
+      if (state.episode === 'chuva' && !interior.visible) {
+        scene.background.setHex(0x849bb9);
+        scene.fog.color.copy(scene.background);
+        sun.intensity *= 0.5;
+      }
+      ambient.intensity = interior.visible ? 2.15 : 1.85;
+      const current = stage.draw(t, dt, state, action, p, night);
+      if (garden.visible) yard.update(t, night, camera, dog.position);
+      if (woods.visible) forest.update(t, night);
+      renderer.render(current, camera);
+      return;
+    }
+    if (special) {
+      stage.hide();
+      special = false;
+      resize();
+      state.cut = true;
+    }
     const {
       origin,
       turn: heading,
@@ -348,5 +391,5 @@ export function makeWorld(canvas, sound) {
   }
   const target = new T.Vector3();
   ball.position.set(-1.68, 0.365, 0.33);
-  return { start, draw, pick };
+  return { start, draw, pick, guide };
 }

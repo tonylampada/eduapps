@@ -167,5 +167,12 @@ export function journey(scene, camera, sound, shadow) {
     return { origin, turn, step, cut, piano, key };
   }
   const aim = new T.Vector3();
-  return { place, companions };
+  return {
+    place,
+    companions,
+    hide() {
+      star.visible = false;
+      previous = null;
+    },
+  };
 }

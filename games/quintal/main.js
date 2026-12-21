@@ -1,3 +1,4 @@
+import { chapters } from './episodes.js';
 import { adventure, lines, destinations } from './story.js';
 import { icon } from './icons.js';
 import { createEar } from '../../lib/voice/ear.js';
@@ -40,6 +41,7 @@ function toggle(el, state, label) {
 }
 const choices = $('#choices'),
   caption = $('#caption');
+let manual = false;
 let mapTimer = 0,
   narrating = true,
   mapOpen = false,
@@ -47,7 +49,8 @@ let mapTimer = 0,
   freeze = 0,
   captionClock = 0;
 function showChoices(state) {
-  const list = mapOpen ? ['quintal', 'casa', 'bosque'] : state.choices || [];
+  const list = mapOpen ? [...Object.keys(chapters), 'quintal', 'casa', 'bosque'] : state.choices || [];
+  choices.classList.toggle('map', mapOpen);
   choices.replaceChildren();
   choices.hidden = !list.length;
   start.hidden = engaged || !!list.length;
@@ -56,8 +59,14 @@ function showChoices(state) {
     const b = document.createElement('button');
     b.dataset.choice = cmd;
     b.innerHTML =
-      '<span aria-hidden="true">' + icon(cmd) + '</span>' + (destinations[cmd] || buttons[cmd][1]);
-    b.onclick = () => act([cmd], true);
+      '<span aria-hidden="true">' +
+      icon(cmd) +
+      '</span>' +
+      (destinations[cmd] || { dia: 'Dia', noite: 'Noite' }[cmd] || buttons[cmd][1]);
+    b.onclick = () => {
+      if (mapOpen) story.go(cmd, true);
+      else act([cmd], true);
+    };
     choices.append(b);
   }
 }
@@ -69,13 +78,28 @@ function tell(state) {
   sound.narrate(narrating ? state.line : null);
 }
 function ambience(s) {
+  sound.episode(s);
+  if (s.episode) {
+    const bed =
+      s.episode === 'chuva' && !s.room
+        ? 'chuva'
+        : s.episode === 'estacao'
+          ? 'trem'
+          : ['pipa', 'balao'].includes(s.episode)
+            ? 'vento'
+            : null;
+    sound.ambience(bed);
+    return;
+  }
   const z = s.at?.[1] ?? s.path?.[0][1] ?? 0;
   sound.ambience(
     s.id === 'rio' || s.id === 'premiorio' ? 'rio' : z < -9 || s.id === 'bosque' ? 'bosque' : null,
   );
 }
 const story = adventure((state) => {
+  manual = false;
   canvas.dataset.scene = state.id;
+  canvas.dataset.chapter = state.episode || 'quintal';
   mapOpen = false;
   freeze = 0;
   play.ask(['para']);
@@ -84,11 +108,11 @@ const story = adventure((state) => {
   ambience(state);
   if (state.action) play.ask([state.action]);
 });
-story.go('inicio');
+story.go('sorteio');
 $('#map').onclick = () => {
   engage();
   mapOpen = !mapOpen;
-  mapTimer = 10;
+  mapTimer = 18;
   showChoices(story.state);
 };
 $('#narrator').onclick = () => {
@@ -108,7 +132,7 @@ function audio(on) {
   if (on) {
     ambience(story.state);
     if (first) {
-      if (story.state.id === 'inicio') story.state.elapsed = 0;
+      if (story.state.in || story.state.id === 'inicio') story.state.elapsed = 0;
       tell(story.state);
     }
   }
@@ -125,6 +149,7 @@ function act(commands, tapped = false) {
   }
   const moves = [];
   for (const cmd of commands) {
+    if (cmd === 'denovo' && !manual && story.replay()) continue;
     if (story.choose(cmd)) continue;
     if (destinations[cmd]) {
       story.go(cmd, true);
@@ -147,6 +172,7 @@ function act(commands, tapped = false) {
     }
   }
   if (moves.length) {
+    manual = true;
     play.ask(moves);
     freeze = moves.includes('para') ? 8 : 0;
   }
@@ -159,7 +185,29 @@ for (const [cmd, [, title]] of Object.entries(buttons)) {
   b.onclick = () => act([cmd], true);
   $('nav').append(b);
 }
+let drag = null,
+  moved = false;
+canvas.onpointerdown = (e) => {
+  moved = false;
+  if (!e.isPrimary || story.state.episode !== 'pipa') return;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  canvas.setPointerCapture(e.pointerId);
+};
+canvas.onpointermove = (e) => {
+  if (drag?.id !== e.pointerId) return;
+  if (!moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) {
+    engage();
+    moved = true;
+    sound.effect('estrela');
+  }
+  if (moved) world.guide(e);
+};
+canvas.onlostpointercapture = canvas.onpointercancel = () => {
+  world.guide(null);
+  drag = null;
+};
 canvas.onclick = (e) => {
+  if (moved) return;
   const cmd = world.pick(e.clientX, e.clientY);
   if (cmd) act([cmd], true);
   else engage();

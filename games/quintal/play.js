@@ -11,6 +11,15 @@ export const buttons = {
   denovo: ['🔁', 'De novo'],
 };
 const extra = {
+  pipa: 'pipa',
+  balao: 'balao',
+  chuva: 'chuva',
+  patos: 'patinho',
+  pato: 'patinho',
+  patinho: 'patinho',
+  patinhos: 'patinho',
+  trem: 'estacao',
+  banda: 'banda',
   casa: 'casa',
   casinha: 'casa',
   gato: 'casa',

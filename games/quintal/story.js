@@ -1,9 +1,11 @@
+import { chapters, episodes, narration } from './episodes.js';
 // Keep the corrected Brazilian cue separate from the English recording in older caches.
 export function voiceFile(cmd) {
   return (cmd === 'late' ? 'late-pt' : cmd === 'denovo' ? 'de-novo' : cmd) + '.mp3';
 }
 
 export const lines = {
+  ...narration,
   inicio: 'Esse é o Pipoca. Ele achou uma estrela de música!',
   escolha: 'Pra onde a gente vai? Pra casa ou pro bosque?',
   casa: 'Vamos entrar em casa, Pipoca!',
@@ -25,6 +27,7 @@ export const lines = {
   eco: 'E se a gente fizer tudo de novo?',
 };
 export const destinations = {
+  ...chapters,
   casa: 'Casa',
   bosque: 'Bosque',
   agua: 'Cachoeira',
@@ -46,6 +49,7 @@ const reverse = (path) => [...path].reverse();
 // Durations include time to listen and answer. Each branch works as a
 // self-playing cartoon even if the microphone is off and nobody taps.
 export const scenes = {
+  ...episodes,
   inicio: { seconds: 5, star: true, next: 'brinca' },
   brinca: { seconds: 12, choices: ['pula', 'pega'] },
   pula: { seconds: 5, line: 'salto', action: 'pula', next: 'escolha' },
@@ -80,25 +84,72 @@ export const scenes = {
     next: 'festa',
   },
   festa: { seconds: 7, cat: true, bunny: true, action: 'danca', next: 'eco' },
-  eco: { seconds: 5, cat: true, bunny: true, next: 'brinca' },
+  eco: { seconds: 5, cat: true, bunny: true, next: 'sorteio', out: true },
   quintal: { seconds: 4, line: 'volta', next: 'brinca' },
 };
-export function adventure(enter) {
+export function adventure(enter, random = Math.random) {
   const turns = {};
-  let state;
-  function go(id, cut = false) {
+  let state,
+    previousAct,
+    bag = [],
+    lastEpisode;
+  // One shuffled deck per tour. Keep the original adventure in the rotation.
+  function draw() {
+    if (!bag.length) {
+      bag = [...Object.keys(chapters), 'inicio'];
+      for (let i = bag.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [bag[i], bag[j]] = [bag[j], bag[i]];
+      }
+      if (bag.at(-1) === (lastEpisode || 'inicio'))
+        [bag[0], bag[bag.length - 1]] = [bag[bag.length - 1], bag[0]];
+    }
+    return bag.pop();
+  }
+  function go(id, cut = false, memory) {
+    if (id === 'sorteio') {
+      id = draw();
+      cut = true;
+    }
     const data = scenes[id];
-    state = { ...data, id, line: data.line === undefined ? id : data.line, elapsed: 0, p: 0, cut };
+    const continuing = data.episode && data.episode === state?.episode && id !== data.episode;
+    if (!continuing) {
+      previousAct = null;
+      lastEpisode = data.episode || 'inicio';
+      bag = bag.filter((key) => key !== lastEpisode);
+    }
+    const branch =
+      memory?.branch ??
+      (continuing ? state.branch : null) ??
+      (data.episode && !data.choices && id !== data.episode ? id : null);
+    state = {
+      ...data,
+      id,
+      branch,
+      surprise: continuing ? state.surprise : data.episode === 'pipa' && random() < 0.25,
+      dirty: branch === 'poca' && id !== 'secador',
+      line: data.line === undefined ? id : data.line,
+      elapsed: 0,
+      p: 0,
+      cut,
+    };
+    if (data.episode && !data.choices) previousAct = { id, branch };
     enter(state);
+  }
+  function choose(cmd) {
+    if (!state.choices?.includes(cmd)) return false;
+    go(state.routes?.[cmd] || cmd);
+    return true;
   }
   return {
     get state() {
       return state;
     },
     go,
-    choose(cmd) {
-      if (!state.choices?.includes(cmd)) return false;
-      go(cmd);
+    choose,
+    replay() {
+      if (!previousAct) return false;
+      go(previousAct.id, true, previousAct);
       return true;
     },
     advance(dt) {
@@ -107,9 +158,9 @@ export function adventure(enter) {
       if (state.p < 1) return;
       const { choices, id, next } = state;
       if (!choices) return go(next);
-      const index = turns[id] || 0;
+      const index = turns[id] ?? Math.floor(random() * choices.length);
       turns[id] = 1 - index;
-      go(choices[index]);
+      choose(choices[index]);
     },
   };
 }

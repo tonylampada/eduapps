@@ -38,6 +38,8 @@ try {
   await page.goto(process.env.E2E_URL || 'http://localhost:4173/games/quintal/');
   await action('idle');
   await page.tap('#narrator');
+  await page.tap('#map');
+  await page.tap('[data-choice=quintal]');
   await page.waitForTimeout(600);
   await page.tap('#mic');
   await page.evaluate(() =>
@@ -71,9 +73,17 @@ try {
     const cache = await caches.open((await caches.keys()).find((key) => key.startsWith('quintal:')));
     return (await cache.keys()).filter((req) => req.url.endsWith('.mp3')).length;
   });
-  assert.equal(clips, 39);
+  assert.equal(clips, 95);
   await page.context().setOffline(true);
   await page.reload();
+  for (const key of ['balao', 'pipa', 'patinho', 'banda', 'estacao', 'chuva']) {
+    await page.tap('#map');
+    await page.tap('[data-choice=' + key + ']');
+    await page.waitForSelector('[data-scene=' + key + ']');
+    await page.waitForTimeout(350);
+  }
+  await page.tap('#map');
+  await page.tap('[data-choice=quintal]');
   await page.tap('[data-cmd=pula]');
   await action('pula');
   await page.waitForFunction(() => window.decoded >= 16);

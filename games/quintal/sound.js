@@ -1,8 +1,20 @@
+import { createBand } from './band-music.js';
 import { lines, voiceFile } from './story.js';
 // ElevenLabs Livia, pt-BR, eleven_v4 clips, played in the same context as the
 // instruments. Safari's speechSynthesis can take over the microphone session.
 const labels = 'corre pula late pega senta deita danca denovo para noite dia musica'.split(' ');
 const media = {
+  apito: new URL('./media/apito.mp3', import.meta.url),
+  balao: new URL('./media/balao.mp3', import.meta.url),
+  bolhas: new URL('./media/bolhas.mp3', import.meta.url),
+  chuva: new URL('./media/chuva.mp3', import.meta.url),
+  passarinho: new URL('./media/passarinho.mp3', import.meta.url),
+  pato: new URL('./media/pato.mp3', import.meta.url),
+  secador: new URL('./media/secador.mp3', import.meta.url),
+  splash: new URL('./media/splash.mp3', import.meta.url),
+  trem: new URL('./media/trem.mp3', import.meta.url),
+  vento: new URL('./media/vento.mp3', import.meta.url),
+
   gato: new URL('./media/gato.mp3', import.meta.url),
   estrela: new URL('./media/estrela.mp3', import.meta.url),
   bosque: new URL('./media/bosque.mp3', import.meta.url),
@@ -37,6 +49,15 @@ export function createSound() {
     paused = false;
 
   const samples = new Map();
+  let bandState, playBand, stopBand;
+  function episode(state) {
+    const next = state?.episode === 'banda' ? state : null;
+    if (next === bandState) return;
+    bandState = next;
+    stopBand?.();
+    stopBand = null;
+    sync();
+  }
 
   function load(id) {
     if (!samples.has(id)) {
@@ -108,18 +129,25 @@ export function createSound() {
     const quiet = muted || paused;
     master.gain.setTargetAtTime(quiet ? 0 : 0.85, ctx.currentTime, 0.012);
     score.gain.setTargetAtTime(music ? 0.22 : 0, ctx.currentTime, 0.055);
-    if (quiet || !music) {
+    if (quiet || !music || bandState) {
       soundtrack?.stop();
       soundtrack = null;
     } else if (!soundtrack) {
       load('fx:garden').then((buffer) => {
-        if (!buffer || soundtrack || paused || muted || !music) return;
+        if (!buffer || soundtrack || paused || muted || !music || bandState) return;
         soundtrack = ctx.createBufferSource();
         soundtrack.buffer = buffer;
         soundtrack.loop = true;
         soundtrack.connect(score);
         soundtrack.start();
       });
+    }
+    if (quiet || !music) {
+      stopBand?.();
+      stopBand = null;
+    } else if (bandState && !stopBand) {
+      playBand ??= createBand(ctx, background);
+      stopBand = playBand(bandState);
     }
     if (quiet) {
       serial++;
@@ -233,7 +261,17 @@ export function createSound() {
       const [buf] = await Promise.all([load('fx:' + cmd), cmd === 'late' ? labelDone : null]);
       if (request !== serial) return;
       if (buf && !muted && !paused) {
-        const volume = { corre: 0.88, late: 0.51, estrela: 0.57, gato: 0.69, bounce: 0.65 };
+        const volume = {
+          corre: 0.88,
+          late: 0.51,
+          estrela: 0.57,
+          gato: 0.69,
+          bounce: 0.65,
+          splash: 0.85,
+          pato: 0.68,
+          apito: 0.41,
+          bolhas: 0.58,
+        };
         play(buf, ctx.currentTime, volume[cmd] ?? 0.5, effects);
       }
     } else if (cmd === 'pula') {
@@ -256,6 +294,7 @@ export function createSound() {
 
   return {
     unlock,
+    episode,
     ambience,
     narrate,
     key,

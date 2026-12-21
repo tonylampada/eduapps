@@ -26,11 +26,13 @@ export function quintalCache() {
       const html = bundle[page].source;
       // The first release serves index.html cache-first. A fresh entry URL
       // lets returning visitors open the adventure on the first tap.
-      const adventure = 'games/quintal/aventura.html';
-      this.emitFile({ type: 'asset', fileName: adventure, source: html });
-      files.add(adventure);
+      for (const name of ['aventura', 'aventuras']) {
+        const adventure = 'games/quintal/' + name + '.html';
+        this.emitFile({ type: 'asset', fileName: adventure, source: html });
+        files.add(adventure);
+      }
       const home = bundle['index.html'];
-      home.source = home.source.replace('href="./games/quintal/"', 'href="./games/quintal/aventura.html"');
+      home.source = home.source.replace('href="./games/quintal/"', 'href="./games/quintal/aventuras.html"');
       for (const [, name] of html.matchAll(/(?:src|href)="\.\.\/\.\.\/(assets\/[^"]+)"/g)) visit(name);
 
       const worker = readFileSync(resolve('games/quintal/cache-worker.js'), 'utf8');

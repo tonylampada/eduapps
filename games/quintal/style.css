@@ -286,3 +286,41 @@ button.hit,
     width: 30px;
   }
 }
+#choices.map:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(580px, 94vw);
+  padding: clamp(8px, 1.6vw, 16px);
+  gap: clamp(9px, 1.6vw, 16px);
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+  border-radius: 30px;
+  box-shadow: 0 6px 32px #17234355;
+  background: #fff8e9fa;
+  z-index: 3;
+}
+#choices.map button {
+  flex-direction: column;
+  border-radius: 20px;
+  padding: 7px 3px;
+  font-size: clamp(14px, 2vw, 20px);
+  gap: 3px;
+  background: white;
+  box-shadow: 0 4px #c2dadc;
+}
+#choices.map button:active {
+  background: #ffe46e;
+}
+#choices.map span {
+  width: clamp(30px, min(10vw, 8vh), 66px);
+}
+@media (max-height: 520px) {
+  #choices.map:not([hidden]) {
+    bottom: 48%;
+    gap: 7px;
+  }
+  #choices.map button {
+    flex-direction: row;
+    min-height: 34px;
+  }
+}

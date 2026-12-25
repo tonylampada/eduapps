@@ -160,7 +160,34 @@ export function journey(scene, camera, sound, shadow) {
       focus.y + (path ? 3.25 : 2.05) + 0.19 * cos(t * 0.6),
       focus.z + distance * cos(angle),
     );
-    const follow = cut ? 1 : 1 - Math.exp(-dt * (path ? 6 : 3));
+    if (state.film) {
+      // Compose from the puppy's eye level, allowing for captions below the action.
+      const dolly = smooth(p);
+      if (path) {
+        view.set(1.6 - dolly, 4.75 - 3.34 * dolly, 8.2 - 3.3 * dolly);
+        focus.set(origin.x * 0.92, 0.86, origin.z);
+      } else if (id === 'inicio') {
+        // Push past Pipoca to the toy, then cut out to follow the chase.
+        const find = smooth((p - 0.12) / 0.72);
+        focus.set(-0.76 - 0.92 * find, 0.89 - 0.55 * find, 0.33);
+        view.set(-2.85 + 0.31 * find, 1.72 - 0.77 * find, 5.55 - 3.38 * find);
+        turn = -0.72 * find;
+      } else if (action === 'pega') {
+        const grab = smooth(p / 0.3) - smooth((p - 0.38) / 0.37);
+        const back = smooth((p - 0.71) / 0.26);
+        focus.set(-0.83 - 0.8 * grab + 0.51 * sin(PI * smooth((p - 0.32) / 0.5)), 0.81 - 0.19 * grab, 0);
+        view.set(-2.52 + 3.51 * dolly, 1.43 + 0.31 * grab, 5.6 - 0.87 * grab + 0.42 * back);
+      } else if (action === 'senta') {
+        turn = 0.6 * smooth((p - 0.27) / 0.58);
+        focus.set(0.32 * dolly, 0.91, 0);
+        view.set(1.26 - 2.5 * dolly, 1.87 - 1.04 * dolly, 5.32 - 0.66 * dolly);
+      } else if (action === 'deita') {
+        turn = 0.14;
+        focus.set(0, 0.97 - 0.35 * smooth((p - 0.24) / 0.33), 0.39);
+        view.set(2.47 - 1.44 * dolly, 2.14 - 1.31 * dolly, 6 - 1.37 * dolly);
+      }
+    }
+    const follow = cut || (state.film && reset && action === 'pega') ? 1 : 1 - Math.exp(-dt * (path ? 6 : 3));
     camera.position.lerp(view, follow);
     aim.lerp(focus, follow);
     camera.lookAt(aim);

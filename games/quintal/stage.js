@@ -247,6 +247,51 @@ export function createStage(scene, camera, puppy, shade, sound) {
         }
       }
     }
+    if (s.film && episode === 'pipa') {
+      // Pan with the ribbon, then follow Pipoca's gaze back to the tree.
+      const release = id === 'longe' ? ease(p / 0.52) : 0;
+      const turn = id === 'longe' ? ease((p - 0.38) / 0.55) : 0;
+      const sweep = id === 'espiral' ? sin(tau * p) : 0;
+      const run = id === 'disparada' ? sin(PI * p) : 0;
+      x = -1 + 1.37 * run + turn;
+      yaw = 0.23 + 0.65 * run * cos(PI * p) + 0.21 * sweep - 0.89 * turn;
+      pose = run > 0.04 || (turn > 0 && turn < 1) ? 'walk' : 'idle';
+      tx = run + sweep * 0.91 + 2.1 * release - 2.99 * turn;
+      ty = 2.16 + release * 0.78 - turn * 1.53;
+      cx = tx + 0.99 * sweep + 1.34 * run + turn;
+      cy = 2.41 - run + 0.19 * sweep;
+      cz = 9.46 - 1.6 * turn;
+    }
+    if (s.film && episode === 'balao') {
+      if (id === 'galho') {
+        const reveal = ease((p - 0.09) / 0.86);
+        yaw = -0.66;
+        tx = -1.54 + 0.72 * reveal;
+        ty = 2.89 - 1.02 * reveal;
+        cx = -2.71 + 2.96 * reveal;
+        cy = 3.1 - reveal;
+        cz = 5.16 + 2.75 * reveal;
+      } else {
+        // Sail over the porch and circle back to our opening mark.
+        const up = id === 'voando';
+        const down = id === 'telhado';
+        const lift = up ? ease((p - 0.11) / 0.89) : down ? 1 - ease((p - 0.16) / 0.71) : 1;
+        const cross = up ? 0 : down ? 1 - ease(p / 0.8) : ease(p);
+        const leap = up ? arc(p / 0.32) : 0;
+        x = -0.93 * (up ? ease(p / 0.19) : down ? 1 - ease(p / 0.8) : 1) - 5.66 * cross;
+        y = (6.51 + 0.17 * sin(t * 2.6)) * lift + 1.01 * leap;
+        z = -3.41 * cross;
+        yaw = up ? -0.66 * (1 - ease(p / 0.22)) : (down ? 1 : -1) * 0.41 * sin(PI * p);
+        pose = leap > 0 ? 'pula' : y > 0.28 ? 'corre' : 'idle';
+        u = leap > 0 ? p / 0.32 : p;
+        tx = x + 0.36 - (up ? 1.18 * (1 - ease(p / 0.31)) : 0);
+        ty = y + 1.56 + (up ? 0.31 * (1 - ease(p / 0.42)) : 0);
+        tz = z;
+        cx = tx + 1.07 + 2.01 * cross;
+        cy = ty + 0.21 + 1.34 * lift + 1.49 * cross;
+        cz = z + 7.91 + 1.47 * cross;
+      }
+    }
     if (action !== 'idle') {
       pose = action;
       u = phase;
@@ -266,10 +311,10 @@ export function createStage(scene, camera, puppy, shade, sound) {
     previousBeat = beat;
     previousTime = e;
     const follow = cut ? 1 : 1 - Math.exp(-dt * 6);
-    camera.fov = Math.max(fov, (2 * Math.atan(0.533 / camera.aspect) * 180) / PI);
+    camera.fov = Math.max(fov, (2 * Math.atan((s.film ? 0.43 : 0.533) / camera.aspect) * 180) / PI);
     camera.updateProjectionMatrix();
     camera.position.lerp(shot.set(cx, cy, cz), follow);
-    focus.lerp(shot.set(tx, ty - (camera.aspect < 1 ? 0.39 : 0), tz), follow);
+    focus.lerp(shot.set(tx, ty - (!s.film && camera.aspect < 1 ? 0.39 : 0), tz), follow);
     camera.lookAt(focus);
     return scene;
   }

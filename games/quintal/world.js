@@ -216,6 +216,40 @@ export function makeWorld(canvas, sound) {
     moon = new T.Color(0x9cbbff);
   const dayFill = ambient.color.clone(),
     nightFill = new T.Color(0x8096de);
+  const sunset = new T.Color(0xffb573);
+  const dusk = new T.Color(0xa4a7ec);
+  const mist = new T.Color(0xffdebd);
+  // One gust crosses the yard just before Pipoca looks up at the kite.
+  let leaves, meadow;
+  function breeze(p) {
+    if (!leaves) {
+      leaves = new T.InstancedMesh(
+        new T.OctahedronGeometry(),
+        new T.MeshStandardMaterial({ roughness: 0.85 }),
+        16,
+      );
+      leaves.frustumCulled = false;
+      const colors = [0x97ce37, 0xffaf2d, 0x62b738];
+      for (let i = 0; i < leaves.count; i++) leaves.setColorAt(i, new T.Color(colors[i % 3]));
+      scene.add(leaves);
+    }
+    leaves.visible = true;
+    particle.scale.set(0.15, 0.054, 0.019);
+    for (let i = 0; i < leaves.count; i++) {
+      const sweep = 1.6 * p - i * 0.036;
+      const phase = sweep * PI * 2 + 1.8 * i;
+      particle.position.set(
+        sweep * 14 - 7,
+        0.76 + sweep + 0.59 * sin(phase) + 0.23 * cos(2 * phase),
+        -1.16 - 0.39 * (i % 6) + 0.47 * sin(phase),
+      );
+      particle.rotation.set(2 * phase, 0.46 * cos(phase), 1.17 * cos(phase));
+      particle.updateMatrix();
+      leaves.setMatrixAt(i, particle.matrix);
+    }
+    leaves.instanceMatrix.needsUpdate = true;
+    particle.scale.setScalar(1);
+  }
   const start = (cmd) => {
     if (cmd === 'pega') rolled = 0;
     bounced = 0;
@@ -236,6 +270,25 @@ export function makeWorld(canvas, sound) {
     ambient.color.lerpColors(dayFill, nightFill, night);
     sun.intensity = 2.1 - night * 1.3;
     rim.intensity = 1.25 + night * 0.4;
+    // A portrait lens can see beyond the near edge of the painted yard.
+    if (state.film && !meadow) {
+      meadow = new T.Mesh(new T.PlaneGeometry(48, 40), new T.MeshLambertMaterial({ color: 0x5eac55 }));
+      meadow.rotation.x = -PI / 2;
+      meadow.position.y = -0.06;
+      garden.add(meadow);
+    }
+    if (meadow) meadow.visible = !!state.film;
+    if (leaves) leaves.visible = false;
+    if (state.film) {
+      if (action === 'senta') breeze(state.p);
+      const gold = action === 'deita' ? 1 : state.id === 'telhado' ? ease(state.p) : 0;
+      sun.color.lerp(sunset, gold * 0.78);
+      rim.color.lerpColors(warm, sunset, 0.32 + 0.68 * gold);
+      rim.intensity = 1.95 + 0.46 * gold;
+      ambient.color.lerp(dusk, gold * 0.6);
+      scene.background.lerp(dusk, gold);
+      scene.fog.color.lerp(mist, 0.33 + 0.59 * gold);
+    }
     train = state.episode === 'estacao';
     if (state.episode) {
       special = true;
@@ -283,7 +336,7 @@ export function makeWorld(canvas, sound) {
     if (garden.visible) yard.update(t, night, camera, origin);
     if (woods.visible) forest.update(t, night);
     const inYard = !state.room && !state.at && !state.path;
-    pad.visible = padShade.visible = garden.visible;
+    pad.visible = padShade.visible = garden.visible && !state.film;
     ball.visible = ballShade.visible = inYard || action === 'pega';
     let x = 0,
       z = 0.08,
@@ -294,6 +347,11 @@ export function makeWorld(canvas, sound) {
     let bx = -1.68,
       by = 0.365,
       bz = 0.33;
+    if (state.film) {
+      if (action === 'deita') phase = 0.5 * ease((state.p - 0.24) / 0.58);
+      if (action === 'deita' || action === 'senta') turn = heading;
+      if (state.path) ball.visible = ballShade.visible = true;
+    }
     mat.position.y = 0.34;
     if (action === 'corre') {
       const a = p * 2 * PI;
@@ -363,7 +421,8 @@ export function makeWorld(canvas, sound) {
     dog.position.lerp(target.set(x, y, z), follow);
     yaw += Math.atan2(sin(turn - yaw), cos(turn - yaw)) * follow;
     dog.rotation.y = yaw;
-    puppy.update(t, pose, phase);
+    const sleep = state.film && action === 'deita' ? ease((state.p - 0.52) / 0.32) : 0;
+    puppy.update(t, pose, phase, sleep);
     shade.position.set(dog.position.x, 0.052, dog.position.z);
     shade.material.opacity = 0.44 / (1 + y);
     shade.scale.set(1, 1.26, 1);

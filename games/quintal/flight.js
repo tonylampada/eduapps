@@ -204,6 +204,16 @@ export function createFlight(group, puppy) {
           -0.55 + 0.5 * sin(a * 0.8),
         );
         influence += (Number(guiding) - influence) * (1 - Math.exp(-dt * (guiding ? 14 : 2.5)));
+        if (s.film) {
+          // All three shots meet at the same point on the figure eight.
+          const cast = lift ? 1 - ease(p) : 0;
+          const fly = id === 'longe' ? ease(p / 0.68) : 0;
+          kite.position.set(
+            1.94 * cast + (loop ? 2.55 * sin(2 * PI * p) : 0) + 17 * fly,
+            3.63 - 0.76 * cast + (loop ? 0.68 * sin(4 * PI * p) : 0) + 4.6 * fly,
+            -0.49 - 1.4 * fly,
+          );
+        }
         kite.position.lerp(target, influence);
         glow.visible = influence > 0.02 || s.surprise;
         if (glow.visible) {
@@ -224,6 +234,13 @@ export function createFlight(group, puppy) {
         kite.localToWorld(tip.set(0, -1, 0));
         silk(tip, t, dt, lazy ? 5 : 17 + power * 9, previous?.episode !== episode);
         kite.localToWorld(tip.set(0, 0.12, 0.21));
+        if (s.film && id === 'longe') {
+          // The free end of the line trails the kite instead of stretching.
+          const free = ease(p / 0.52);
+          mouth.lerp(tip, free);
+          mouth.x -= 2.7 * free;
+          mouth.y -= 1.72 * free;
+        }
         string(mouth, tip);
       } else {
         const ascending = ['voando', 'pouso', 'telhado', 'copas'].includes(id);
@@ -243,12 +260,20 @@ export function createFlight(group, puppy) {
           0.0 + 1.87 + 0.13 * cos(2 * t) + 0.21 * release * sin(4 * t),
           0.08,
         );
+        if (s.film) base.set(-1.53, 2.16, -0.36);
         base.lerp(mouth, reach);
         balloon.position.set(
           base.x + 0.35 * sin(t * 2) + 1.1 * reach,
           base.y + 1.52 + 0.1 * cos(t * 3),
           base.z - 0.21,
         );
+        if (s.film && id === 'telhado') {
+          const free = ease((p - 0.81) / 0.19);
+          balloon.position.y += 7 * free;
+          balloon.position.x += 2.3 * free;
+          base.y += 7 * free;
+          base.x += 2.3 * free;
+        }
         balloon.rotation.z = -0.23 * sin(t * 2);
         balloon.localToWorld(tip.set(0, -0.87, 0));
         string(base, tip);

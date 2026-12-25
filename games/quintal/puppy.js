@@ -152,7 +152,7 @@ export function createPuppy() {
 
   finish();
 
-  function update(t, action = 'idle', phase = 0) {
+  function update(t, action = 'idle', phase = 0, sleep = 0) {
     const arc = sin(PI * phase);
     const sit = action === 'senta' ? Math.min(1, arc * 2.5) : 0;
     const down = action === 'deita' ? Math.min(1, arc * 2.5) : 0;
@@ -189,8 +189,10 @@ export function createPuppy() {
       0.145 * sin(1.67 * t) * (1 - fetch),
       0.159 * sin(2.24 * t) * (1 - fetch) + 0.28 * sway,
     );
+    head.rotation.x += 0.4 * sleep;
+    head.rotation.z += 0.25 * sleep;
     knot.rotation.x = 0.18 * sin(4 * t) + pace * (0.55 + 0.24 * cos(stride)) + 0.48 * leap;
-    tail.rotation.y = 0.94 * sin(11 * t + run * sin(stride));
+    tail.rotation.y = 0.94 * sin(11 * t + run * sin(stride)) * (1 - sleep);
     tail.rotation.x = 0.19 + 0.111 * sin(6 * t);
     for (const { ear, side } of ears) {
       ear.rotation.z =
@@ -201,11 +203,11 @@ export function createPuppy() {
     const blink = Math.min(1, Math.abs(((t + 0.26 * sin(t * 1.6)) % 3.2) - 2.64) * 11);
     const gaze = 0.022 * Math.tanh(4 * sin(1.23 * t)) * cos(0.8 * t);
     for (const [i, eye] of eyes.entries()) {
-      eye.scale.y = 0.06 + 0.94 * blink;
+      eye.scale.y = 0.06 + 0.94 * blink * (1 - sleep);
       eye.position.x = (i === 0 ? -1 : 1) * 0.266 + gaze;
       eye.position.y = 0.058 + 0.012 * sin(2 * t) - 0.021 * fetch;
     }
-    mouth.scale.y = 0.88 + 0.069 * sin(10 * t) + 0.47 * bark - 0.56 * fetch;
+    mouth.scale.y = (0.88 + 0.069 * sin(10 * t) + 0.47 * bark - 0.56 * fetch) * (1 - sleep);
     for (const { leg, paw, side, front } of legs) {
       // Offset the hind and fore legs for a gallop or a four-beat walk.
       const step = stride + (front ? 0 : walk ? PI / 2 : PI) + (side > 0 ? (walk ? PI : 0.86) : 0);

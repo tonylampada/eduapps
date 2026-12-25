@@ -73,7 +73,7 @@ try {
     const cache = await caches.open((await caches.keys()).find((key) => key.startsWith('quintal:')));
     return (await cache.keys()).filter((req) => req.url.endsWith('.mp3')).length;
   });
-  assert.equal(clips, 95);
+  assert.equal(clips, 115);
   await page.context().setOffline(true);
   await page.reload();
   for (const key of ['balao', 'pipa', 'patinho', 'banda', 'estacao', 'chuva']) {

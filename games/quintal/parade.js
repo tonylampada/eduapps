@@ -103,7 +103,80 @@ function ducks(parent, mom) {
   };
 }
 
+// Choreograph all twenty ducklings around Pipoca. Coordinates are on the
+// lawn, seen from the overhead camera that rises when a drawing is chosen.
+export const drawings = new Set(['estrela', 'coracao', 'sorriso']);
+function formation(id, i, e, variant) {
+  const angle = (tau * i) / babies;
+  if (id === 'coracao') {
+    const scale = (1 + 0.096 * sin(e * (4 + variant * 0.36))) * (1 - 0.56 * smooth((e - 10) / 3.8));
+    return [
+      3.1 * sin(angle) ** 3 * scale,
+      (-2.47 * cos(angle) + 0.94 * cos(2 * angle) + 0.38 * cos(3 * angle) + 0.19 * cos(4 * angle) - 0.34) *
+        scale,
+    ];
+  }
+  if (id === 'estrela') {
+    const spin = (variant === 1 ? -1 : 1) * tau * smooth((e - 6) / 9);
+    const k = Math.floor(i / 2);
+    const a = (tau * k) / 10 + spin;
+    const b = a + tau / 10;
+    const r = k % 2 ? 1.55 : 3.21;
+    const q = 4.76 - r;
+    return i % 2
+      ? [(r * sin(a) + q * sin(b)) / 2, -(r * cos(a) + q * cos(b)) / 2]
+      : [r * sin(a), -r * cos(a)];
+  }
+  if (i < 12) return [3 * sin((i * tau) / 12), -3 * cos((i * tau) / 12)];
+  if (i < 14) return [(i === 12 ? -1 : 1) * 1.11, -1.36];
+  const x = (i - 16.5) * 0.61;
+  return [x, 1.24 + (1 - x * x * 0.64) * smooth((e - 5) / 3.3)];
+}
+
+function drawingMat(parent) {
+  const mat = node(parent);
+  const disk = new T.Mesh(new T.CircleGeometry(3.94, 64), new T.MeshBasicMaterial({ color: 0x246b87 }));
+  disk.rotation.x = -Math.PI / 2;
+  mat.add(disk);
+  for (const radius of [3.69, 3.87]) {
+    const rim = new T.Mesh(
+      new T.RingGeometry(radius, radius + 0.045, 64),
+      new T.MeshBasicMaterial({ color: 0x6edcd3 }),
+    );
+    rim.position.y = 0.002;
+    rim.rotation.x = -Math.PI / 2;
+    mat.add(rim);
+  }
+  const marks = new T.InstancedMesh(new T.BoxGeometry(0.14, 0.01, 1), new T.MeshBasicMaterial(), babies);
+  mat.add(marks);
+  const line = new T.Object3D();
+  marks.frustumCulled = false;
+  const ink = new T.Color();
+  return (id, e, variant) => {
+    mat.position.y = 0.016;
+    const grow = smooth(e / 1.65);
+    mat.scale.setScalar(Math.max(0.001, grow));
+    ink.setHex(id === 'coracao' ? 0xff7589 : id === 'estrela' ? 0xffeeb7 : 0x74ffdf);
+    for (let i = 0; i < babies; i++) {
+      const [x, z] = formation(id, i, e, variant);
+      const next = id === 'sorriso' && i === 11 ? 0 : (i + 1) % babies;
+      const [u, v] = formation(id, next, e, variant);
+      const drawn = smooth((e - 1.6 - i * 0.062) * 2);
+      const gap = id === 'sorriso' && [12, 13, 19].includes(i);
+      line.position.set(x + ((u - x) * drawn) / 2, 0.008, z + ((v - z) * drawn) / 2);
+      line.rotation.y = atan2(u - x, v - z);
+      line.scale.z = gap ? 0 : drawn * Math.hypot(u - x, v - z);
+      line.updateMatrix();
+      marks.setMatrixAt(i, line.matrix);
+      marks.setColorAt(i, ink);
+    }
+    marks.instanceMatrix.needsUpdate = true;
+    marks.instanceColor.needsUpdate = true;
+  };
+}
+
 function createFlock(parent) {
+  let draw;
   const flock = ducks(parent, false),
     mother = ducks(parent, true);
   // Equally spaced by distance around Pipoca's oval, so the turns never
@@ -130,6 +203,10 @@ function createFlock(parent) {
 
   return (t, state, dog) => {
     const { id, p, elapsed } = state;
+    if (drawings.has(id)) {
+      draw ??= drawingMat(parent);
+      draw(id, elapsed, state.variant);
+    }
     const first = id === 'patinho',
       waiting = id === 'fila';
     const parade = id === 'cortejo';
@@ -169,7 +246,20 @@ function createFlock(parent) {
         const look = atan2(dog.position.x - x, dog.position.z - z);
         yaw += (look - yaw) * (0.246 + 0.128 * sin(t * 2 + i * 0.54)) * (dance || jump ? 0.13 : 1);
       }
-      const move = first ? 1 - smooth(p * 1.56) : parade ? 1 : 4 * appear * (1 - appear);
+      if (drawings.has(id)) {
+        const f = smooth((elapsed - 0.025 * i) / 2.28);
+        const [dx, dz] = formation(id, i, elapsed, state.variant);
+        x += ((mom ? 3.82 : dx) - x) * f;
+        z += ((mom ? -2.7 : dz) - z) * f;
+        yaw += (-yaw + 0.31 * sin(t * 3 + i)) * f;
+      }
+      const move = drawings.has(id)
+        ? 1
+        : first
+          ? 1 - smooth(p * 1.56)
+          : parade
+            ? 1
+            : 4 * appear * (1 - appear);
       const step = t * 12 - i * 0.58;
       const beat = tau * elapsed;
       if (dance) x += 0.162 * sin(beat - i * 0.19) * smooth(p * 10);
@@ -178,10 +268,12 @@ function createFlock(parent) {
       const rest = hide ? smooth((p - 0.016 * i) * 6) * smooth((1 - p) * 7) : 0;
       const flap = (jump || dance ? 0.9 : 0.28) * (0.5 + 0.5 * sin(beat * 2 - i * 0.26)) * (1 - rest);
       const size = mom ? 1.47 : 0.84 + 0.035 * sin(i * 8);
-      const scale = Math.max(
-        0.0001,
-        appear * (size - 0.19 * orbit + (first ? 0.34 * smooth((1 - p) * 6) : 0)),
-      );
+      const scale =
+        (drawings.has(id)
+          ? mom
+            ? 0.8
+            : 1 - 0.32 * smooth((elapsed - 10) / 3.8) * Number(id === 'coracao')
+          : 1) * Math.max(0.0001, appear * (size - 0.19 * orbit + (first ? 0.34 * smooth((1 - p) * 6) : 0)));
       (mom ? mother : flock).place(mom ? 0 : i, x, z, yaw, scale, step, move, hop, lean, rest, flap);
     }
     flock.flush(first ? 1 : babies);
@@ -196,7 +288,7 @@ export function createParade(group) {
   let flock, show;
   return {
     update(t, dt, state, dog) {
-      ducks.visible = duckScenes.has(state.id);
+      ducks.visible = duckScenes.has(state.id) || drawings.has(state.id);
       band.visible = !ducks.visible;
       if (ducks.visible) {
         flock ??= createFlock(ducks);

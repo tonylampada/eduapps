@@ -2,10 +2,19 @@ import { makeWorld } from './world.js';
 import { picture } from './ilustracoes.js';
 import { chapters, lines, shots, route, spoken } from './voo.js';
 
+import { falas } from './falas.js';
+import { acts, paths, card, direct, labels as names, questions, variation } from './diretor.js';
+const directing = document.body.hasAttribute('data-director');
 const $ = (id) => document.getElementById(id);
 const canvas = document.querySelector('canvas');
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const effects = {
+  bounce: new URL('./media/bounce.mp3', import.meta.url),
+  pato: new URL('./media/pato.mp3', import.meta.url),
+  apito: new URL('./media/apito.mp3', import.meta.url),
+  brilho: new URL('./media/estrela.mp3', import.meta.url),
+  tremSom: new URL('./media/trem.mp3', import.meta.url),
+  bolhas: new URL('./media/bolhas.mp3', import.meta.url),
   corre: new URL('./media/paws.mp3', import.meta.url),
   vento: new URL('./media/vento.mp3', import.meta.url),
   balao: new URL('./media/balao.mp3', import.meta.url),
@@ -24,7 +33,9 @@ function load(key) {
     buffers.set(
       key,
       (async () => {
-        const response = await fetch(effects[key] || '../../voice/quintal/piloto/' + key + '.mp3');
+        const response = await fetch(
+          effects[key] || '../../voice/quintal/' + (directing ? 'caixa/' : 'piloto/') + key + '.mp3',
+        );
         if (!response.ok) throw Error(key);
         return ctx.decodeAudioData(await response.arrayBuffer());
       })().catch(() => null),
@@ -47,7 +58,9 @@ function effect(key) {
   });
 }
 
-let shot = { id: 'inicio', seconds: 1, elapsed: 0, p: 0 },
+let shot = directing
+    ? { id: 'caixa', episode: 'caixa', film: true, seconds: 30, elapsed: 23.8, p: 0.79, variant: 0 }
+    : { id: 'inicio', seconds: 1, elapsed: 0, p: 0 },
   time = 0,
   last = 0,
   until = Infinity,
@@ -60,7 +73,8 @@ function frame(now) {
   if (paused || finished || document.hidden) return;
   if (!started || (ctx.state === 'running' && $('quiz').hidden)) {
     time += dt;
-    shot.elapsed = shot.film ? ctx.currentTime - shot.start : shot.elapsed + dt;
+    if (!started && directing) shot.elapsed = 23.8 + 0.29 * Math.sin(time * 1.2);
+    else shot.elapsed = shot.film ? ctx.currentTime - shot.start : shot.elapsed + dt;
     shot.p = Math.min(1, shot.elapsed / shot.seconds);
     world.draw(time, dt, shot.action || 'idle', shot.p, false, shot);
   }
@@ -100,7 +114,7 @@ function stopMic() {
   $('mic').textContent = 'Responder por voz';
   $('mic').setAttribute('aria-pressed', 'false');
 }
-let submit;
+let submit, branch;
 $('mic').onclick = () => {
   if (recognizer) return stopMic();
   if (!accepting || paused) return;
@@ -108,7 +122,8 @@ $('mic').onclick = () => {
   current.lang = 'pt-BR';
   current.onresult = (e) => {
     if (recognizer !== current) return;
-    const choice = spoken(e.results[0][0].transcript);
+    const text = e.results[0][0].transcript;
+    const choice = directing ? direct(text, branch) : spoken(text);
     if (choice) submit(choice, 'voz');
     else $('status').textContent = 'Você pode tocar na figura.';
   };
@@ -132,17 +147,20 @@ const labels = { bola: 'Bola', balão: 'Balão', pipa: 'Pipa' };
 const verbs = { bola: 'Pegar a bola', balão: 'Soltar o balão', pipa: 'Pegar a pipa' };
 const report = [];
 async function ask(index) {
-  const key = 'q' + (index + 1);
+  branch = index;
+  const key = 'q' + (directing ? index : index + 1);
   const buffer = await load(key);
   const cards = $('cards');
   cards.replaceChildren();
-  $('question').textContent = lines[key];
+  $('question').textContent = directing ? questions[index] : lines[key];
   $('status').textContent = '';
-  for (const item of chapters[index].options) {
+  for (const item of directing ? paths[index] : chapters[index].options) {
     const button = document.createElement('button');
     button.disabled = true;
     button.dataset.answer = item;
-    button.innerHTML = picture(item) + (index === 2 ? verbs : labels)[item];
+    button.innerHTML = directing
+      ? card(item) + names[item]
+      : picture(item) + (index === 2 ? verbs : labels)[item];
     button.onclick = () => submit(item, 'toque');
     cards.append(button);
   }
@@ -170,7 +188,7 @@ async function ask(index) {
     $('mic').disabled = false;
   });
 }
-async function movie() {
+async function original() {
   for (let index = 0; index < chapters.length; index++) {
     for (const key of chapters[index].scenes) await show(key);
     for (let misses = 0; misses < 3; misses++) {
@@ -182,21 +200,87 @@ async function movie() {
   }
   await show('desce');
   await show('fim');
+}
+
+function newVariant() {
+  let previous;
+  try {
+    previous = parseInt(localStorage.getItem('pipoca:caixa:entrada'), 10);
+  } catch {}
+  const next = variation(previous);
+  try {
+    localStorage.setItem('pipoca:caixa:entrada', String(next));
+  } catch {}
+  return next;
+}
+async function director() {
+  const opening = newVariant();
+  async function run(act, episode) {
+    const variant = episode === 'caixa' ? opening : variation();
+    for (const [id, seconds, speech, effects] of acts[act]) {
+      shot = {
+        id,
+        episode,
+        seconds,
+        film: true,
+        directed: true,
+        variant,
+        start: ctx.currentTime,
+        elapsed: 0,
+        p: 0,
+      };
+      canvas.dataset.shot = id;
+      for (const [at, key] of effects || []) {
+        const sound = await load(key);
+        if (sound) play(sound, 0.19, at);
+      }
+      for (const [at, key] of speech) {
+        const sound = await load(key);
+        await wait(Math.max(0, shot.start + at - ctx.currentTime));
+        $('caption').textContent = falas[key];
+        $('caption').hidden = false;
+        if (sound) play(sound);
+        await wait((sound?.duration || 3.8) + 0.25);
+        $('caption').hidden = true;
+      }
+      await wait(Math.max(0, shot.start + seconds - ctx.currentTime));
+    }
+  }
+  await run('caixa', 'caixa');
+  const first = await ask('caixa');
+  const scene = { sapo: 'sapo', patos: 'patinho', trem: 'estacao' }[first];
+  await run('abrir', 'caixa');
+  await run(first, scene);
+  const final = await ask(first);
+  await run(final, scene);
+}
+
+async function movie() {
+  if (directing) await director();
+  else await original();
   finished = true;
   $('pause').hidden = true;
   $('end').hidden = false;
-  for (const [i, chapter] of chapters.entries()) {
-    const attempts = report.filter((r) => r.index === i);
-    const row = document.createElement('p');
-    row.textContent =
-      lines['q' + (i + 1)] +
-      ' ' +
-      attempts.map((r) => labels[r.item] + ' (' + r.method + ', ' + r.seconds + ' s)').join(' → ') +
-      (attempts.at(-1).item !== chapter.correct ? ' · Com explicação' : '');
-    $('report').append(row);
-  }
+  if (directing) {
+    for (const entry of report) {
+      const row = document.createElement('p');
+      row.textContent =
+        questions[entry.index] + ' ' + names[entry.item] + ' (' + entry.method + ', ' + entry.seconds + ' s)';
+      $('report').append(row);
+    }
+  } else
+    for (const [i, chapter] of chapters.entries()) {
+      const attempts = report.filter((r) => r.index === i);
+      const row = document.createElement('p');
+      row.textContent =
+        lines['q' + (i + 1)] +
+        ' ' +
+        attempts.map((r) => labels[r.item] + ' (' + r.method + ', ' + r.seconds + ' s)').join(' → ') +
+        (attempts.at(-1).item !== chapter.correct ? ' · Com explicação' : '');
+      $('report').append(row);
+    }
   try {
-    localStorage.setItem('pipoca:voo:ultima', JSON.stringify(report));
+    localStorage.setItem(directing ? 'pipoca:caixa:ultima' : 'pipoca:voo:ultima', JSON.stringify(report));
   } catch {}
   ctx.close();
 }
@@ -207,7 +291,7 @@ $('start').onclick = async () => {
   ctx.resume();
   $('cover').hidden = true;
   $('pause').hidden = false;
-  for (const key of [...Object.keys(lines), ...Object.keys(effects)]) load(key);
+  for (const key of [...Object.keys(directing ? falas : lines), ...Object.keys(effects)]) load(key);
   await movie();
 };
 function pause() {

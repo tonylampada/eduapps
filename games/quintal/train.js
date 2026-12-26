@@ -105,14 +105,20 @@ export function createTrain(scene) {
       boarding = id === 'embarque',
       windowShot = id === 'janela',
       junction = id === 'destino';
-    const finale = id === 'tremdia' || id === 'tremnoite';
+    const snow = state.directed && id === 'neve';
+    const comet = state.directed && id === 'tremnoite';
+    const lift = state.directed && id === 'tremdia' ? ease((state.elapsed - 8) / 6) : 0;
+    const finale = id === 'tremdia' || id === 'tremnoite' || snow;
     const moving = !(arrival || boarding || junction);
     const start = arrival ? ease(p * 1.21) : 1;
     const route = finale || junction ? 50 : 0;
-    const distance = route + (moving ? 50 * ease(p) : 0);
-    const dark = id === 'tremnoite' ? ease(p * 3) : id === 'tremdia' || windowShot ? 0 : Number(night);
+    const travel = snow ? Math.min(1, p * 1.58) : p;
+    const distance = route + (moving ? 50 * ease(travel) : 0);
+    let dark = Number(night);
+    if (snow || id === 'tremdia' || windowShot) dark = 0;
+    if (id === 'tremnoite') dark = comet ? 1 : ease(p * 3);
     dome.material.uniforms.twilight.value = dark;
-    const speed = moving ? sin(PI * p) : arrival ? sin(PI * start) : 0;
+    const speed = moving ? sin(PI * travel) : arrival ? sin(PI * start) : 0;
     scene.background.lerpColors(sky, dusk, dark);
     scene.fog.color.copy(scene.background);
     lamp.material.opacity = 0.45 + 0.54 * dark;
@@ -122,9 +128,10 @@ export function createTrain(scene) {
     rim.intensity = 1.06 + dark * 0.73;
     hemi.color.setRGB(1 - dark * 0.47, 0.995 - dark * 0.44, 1);
     railcar.position.x = -14 * (1 - start);
-    railcar.position.y = 0.016 * sin(t * 18) * speed;
+    railcar.position.y = 0.016 * sin(t * 18) * speed + lift * (8 + 0.26 * sin(t * 2));
+    railcar.rotation.z = 0.18 * sin(PI * lift) + 0.024 * lift * sin(t * 1.5);
     drive(distance + railcar.position.x);
-    valley(t, distance, dark, finale);
+    valley(t, distance, dark, finale, state, lift);
     actors.forEach(({ root, update }, i) => {
       root.position.set([-1.48, -4.174, -6.903][i], 1.317 + 0.041 * speed * sin(11 * t + i), -0.224);
       root.rotation.y = (windowShot ? 0.776 : 0.249) + 0.18 * sin(1.75 * t + i);
@@ -184,6 +191,21 @@ export function createTrain(scene) {
       h = 2.619 + 0.181 * ease(p);
       aim = -1.848;
       fov = 36;
+      if (snow) {
+        const hello = ease((state.elapsed - 8) / 4);
+        aim += 3.49 * hello;
+        x += 3.8 * hello;
+        z -= 1.76 * hello;
+        h -= 0.47 * hello;
+      } else if (lift) {
+        h += 8.53 * lift;
+        y += 10.62 * lift;
+        z += 1.58 * lift;
+      } else if (comet) {
+        h += 0.86;
+        y += 0.73;
+        z += 0.68;
+      }
     } else {
       x = 5.882 * cos(p * PI);
       z = 12.44 - 2.55 * sin(PI * p);

@@ -1,3 +1,4 @@
+import { falas } from './falas.js';
 import { lines as film } from './voo.js';
 import { lines, voiceFile } from './story.js';
 import { createHash } from 'node:crypto';
@@ -36,17 +37,22 @@ export function quintalCache() {
       home.source = home.source.replace('href="./games/quintal/"', 'href="./games/quintal/aventuras.html"');
       for (const [, name] of html.matchAll(/(?:src|href)="\.\.\/\.\.\/(assets\/[^"]+)"/g)) visit(name);
 
-      const storyPage = 'games/quintal/historia.html';
-      const storyHtml = bundle[storyPage].source;
-      files.add(storyPage);
-      for (const [, name] of storyHtml.matchAll(/(?:src|href)="\.\.\/\.\.\/(assets\/[^"]+)"/g)) visit(name);
-
       const worker = readFileSync(resolve('games/quintal/cache-worker.js'), 'utf8');
-      const hash = createHash('sha256').update(worker).update(html).update(storyHtml);
-      for (const key of Object.keys(film)) {
-        const path = `voice/quintal/piloto/${key}.mp3`;
-        files.add(path);
-        hash.update(readFileSync(resolve('public', path)));
+      const hash = createHash('sha256').update(worker).update(html);
+      for (const [name, folder, script] of [
+        ['historia', 'piloto', film],
+        ['diretor', 'caixa', falas],
+      ]) {
+        const storyPage = 'games/quintal/' + name + '.html';
+        const storyHtml = bundle[storyPage].source;
+        files.add(storyPage);
+        hash.update(storyHtml);
+        for (const [, name] of storyHtml.matchAll(/(?:src|href)="\.\.\/\.\.\/(assets\/[^"]+)"/g)) visit(name);
+        for (const key of Object.keys(script)) {
+          const path = 'voice/quintal/' + folder + '/' + key + '.mp3';
+          files.add(path);
+          hash.update(readFileSync(resolve('public', path)));
+        }
       }
       for (const clip of new Set([...clips, ...Object.keys(lines)])) {
         const path = `voice/quintal/${voiceFile(clip)}`;

@@ -49,7 +49,9 @@ function station(parent, { box, round, ball, dot, cyl, pole, bake, glow }, junct
     box(navy, clockX - 0.214 * sin(a), 4.113 + 0.214 * cos(a), -1.212, 0.081, 0.542, 0.08, a);
   dot(red, clockX, 4.113, -1.168, 0.112, 0.112, 0.085);
   const x = junction ? 3.76 : 4.3;
+  let signs;
   if (junction) {
+    bake(parent);
     // Opposing signposts echo the two picture choices at the junction.
     pole(wood, 0.62, 2.432, -2.49, 0.094, 4, 0.094);
     for (const side of [-1, 1]) {
@@ -73,6 +75,7 @@ function station(parent, { box, round, ball, dot, cyl, pole, bake, glow }, junct
           );
       }
     }
+    signs = bake(parent);
   }
   pole(navy, x, 2.281, -2.283, 0.094, 3.313, 0.094);
   round(navy, x, 3.189, -2.283, 0.773, 1.722, 0.59);
@@ -80,6 +83,7 @@ function station(parent, { box, round, ball, dot, cyl, pole, bake, glow }, junct
   bake(parent);
   dot(0x3cfe77, x, 2.699, -1.879, 0.171, 0.171, 0.101);
   bake(parent, glow);
+  return signs;
 }
 
 export function createValley(scene, parts) {
@@ -92,7 +96,7 @@ export function createValley(scene, parts) {
   const first = group(),
     last = group();
   station(first, parts, false);
-  station(last, parts, true);
+  const signs = station(last, parts, true);
   box(0x8ccc53, 0, -0.1, -6, 100, 0.176, 44);
   box(0xa7968b, 0, 0.004, 0, 100, 0.039, 2.48);
   for (const s of [-1, 1]) {
@@ -229,7 +233,12 @@ export function createValley(scene, parts) {
     dot(cream, x, y, -13, r, r, r);
   }
   const lights = bake(stars, glow);
-  return (t, distance, dark, finale) => {
+
+  let endings;
+  return (t, distance, dark, finale, state, lift) => {
+    signs.visible = !state.directed;
+    if (state.directed && finale) endings ??= directedScenery(scene, parts);
+    endings?.(state);
     sleepers.position.x = -distance % 0.761;
     first.position.x = -distance;
     last.position.x = 50 - distance;
@@ -242,12 +251,12 @@ export function createValley(scene, parts) {
       if (rotor) rotor.rotation.z = t * 0.828;
     }
     balloons.forEach((mesh, i) => {
-      mesh.visible = dark < 0.97;
+      mesh.visible = dark < 0.97 && !(state.directed && state.id === 'neve');
       const scale = (1 - dark) * (0.78 + 0.096 * sin(i * 3.87)) * (finale ? 1.29 : 1);
       mesh.scale.setScalar(scale);
       mesh.position.set(
-        ((i * 8.1 + 216.67 - distance * 0.45) % 40) - 20,
-        (finale ? 6.54 : 5.269) + 0.757 * sin(i * 4.83 + t * 0.764),
+        ((i * 8.1 + (state.directed ? (state.variant || 0) * 4 : 0) + 216.67 - distance * 0.45) % 40) - 20,
+        (finale ? 6.54 + 6.62 * lift : 5.269) + 0.757 * sin(i * 4.83 + t * 0.764),
         -10 + 1.31 * cos(i * 5),
       );
     });
@@ -256,5 +265,94 @@ export function createValley(scene, parts) {
     lights.scale.setScalar(0.986 + 0.027 * sin(2 * t));
     moon.position.set(-6.21, 7.496 + 0.184 * sin(t), -10.8);
     lights.position.y = 0.183 * sin(t * 2);
+  };
+}
+
+// One baked assembly per moving part. The extra scenery is only built on
+// reaching a directed train ending.
+function directedScenery(scene, { box, ball, dot, cyl, taper, pole, bake, glow }) {
+  const snow = new T.Group();
+  scene.add(snow);
+  for (const s of [-1, 1]) {
+    box(0xe3f4ff, 0, -0.031, 9.27 * s, 96, 0.214, 16);
+    for (let i = -10; i <= 10; i++)
+      ball(0xf3fcff, i * 1.12, 0.026, s < 0 ? -3.6 : 4.86, 1.28, 0.35 + 0.25 * sin(i * 2), 1.05);
+  }
+  bake(snow);
+  const man = new T.Group();
+  snow.add(man);
+  ball(0xd1e6ff, 0, 0.081, 0, 1.32, 0.048, 0.91);
+  ball(0xf0faff, 0, 0.83, 0, 0.86, 0.91, 0.72);
+  ball(0xffffff, 0, 2, 0, 0.7, 0.667, 0.68);
+  for (const s of [-1, 1]) {
+    ball(navy, s * 0.24, 2.1, 0.632, 0.062, 0.082, 0.055);
+    ball(0xff9b87, s * 0.405, 1.948, 0.546, 0.099, 0.067, 0.05);
+  }
+  for (let i = -2; i <= 2; i++) dot(navy, i * 0.106, 1.798 + 0.018 * i * i, 0.65, 0.029, 0.029, 0.03);
+  taper(0xff8527, -0.125, 2, 0.837, 0.111, 0.61, 0.103, 0.55, PI / 2);
+  for (let i = -1; i <= 1; i++) ball(navy, 0, 0.81 + i * 0.276, 0.715, 0.069, 0.069, 0.056);
+  cyl(navy, 0, 2.51, 0, 0.74, 0.109, 0.74);
+  cyl(navy, 0, 2.823, 0, 0.512, 0.625, 0.512);
+  cyl(gold, 0, 2.66, 0, 0.52, 0.137, 0.52);
+  ball(red, 0, 1.49, 0, 0.67, 0.161, 0.63);
+  box(red, -0.37, 1.269, 0.617, 0.264, 0.655, 0.175, -0.29);
+  pole(wood, 0.979, 1.293, 0, 0.05, 0.951, 0.05, -0.97);
+  bake(man);
+  pole(wood, -0.389, 0.22, 0, 0.052, 0.91, 0.052, 1.02);
+  ball(red, -0.833, 0.466, 0, 0.211, 0.26, 0.186, 0.98);
+  ball(red, -0.744, 0.665, 0, 0.104, 0.118, 0.11);
+  const hand = bake(man, undefined, -0.63, 1.069, 0);
+  const flakes = new T.InstancedMesh(
+    new T.IcosahedronGeometry(0.068),
+    new T.MeshBasicMaterial({ color: 0xfaffff }),
+    450,
+  );
+  snow.add(flakes);
+  flakes.frustumCulled = false;
+  const flake = new T.Object3D();
+  const comet = new T.Group();
+  scene.add(comet);
+  const star = new T.Shape();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? 0.34 : 0.814;
+    star[i ? 'lineTo' : 'moveTo'](r * sin((PI * i) / 5), r * cos((PI * i) / 5));
+  }
+  const face = new T.Mesh(
+    new T.ExtrudeGeometry(star, { depth: 0.14, bevelSize: 0.05, bevelThickness: 0.04 }),
+    new T.MeshBasicMaterial({ color: 0xffee68 }),
+  );
+  comet.add(face);
+  for (let i = 0; i < 35; i++) {
+    const r = 0.22 * (1 - i / 36);
+    dot(i % 2 ? 0xffab29 : cream, -0.18 * i, 0.057 * i, 0, r * 1.2, r, r);
+    dot(cream, -0.135 * i, 0.049 * i + 0.49 * sin(i * 2.45), 0, r * 0.41, r * 0.41, r * 0.41);
+  }
+  bake(comet, glow);
+  return (state) => {
+    const { id, elapsed: e, variant = 0 } = state;
+    snow.visible = state.directed && id === 'neve';
+    comet.visible = state.directed && id === 'tremnoite' && e >= 9;
+    if (comet.visible) {
+      const progress = (e - 9) / 5.8;
+      comet.position.set(-11 + 28 * progress, 8.56 - 4.43 * progress + 0.32 * variant, -5.6);
+      face.rotation.z = e * 2.13;
+    }
+    if (!snow.visible) return;
+    const enter = T.MathUtils.smoothstep(e, 8.18, 10.87);
+    man.position.set(12 - 8 * enter, 0.087, 1.794);
+    man.rotation.y = -0.28 + 0.15 * sin(e * 2);
+    hand.rotation.z = -0.42 + 0.46 * sin(e * 5);
+    for (let i = 0; i < flakes.count; i++) {
+      const angle = i * 2.4 + variant;
+      flake.position.set(
+        11 * sin(angle) + 0.55 * sin(2 * e + i) - 2,
+        10 - ((i * 1.79 + e * (1.31 + 0.54 * cos(i))) % 10),
+        5.6 * cos(i * 1.94),
+      );
+      flake.scale.setScalar(0.87 + 0.49 * sin(i * 4.1));
+      flake.updateMatrix();
+      flakes.setMatrixAt(i, flake.matrix);
+    }
+    flakes.instanceMatrix.needsUpdate = true;
   };
 }

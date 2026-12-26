@@ -1,7 +1,9 @@
+import { createBox } from './caixa.js';
+import { createFrog } from './sapo.js';
 import * as T from 'three';
 import { createWeather } from './weather.js';
 import { createFlight } from './flight.js';
-import { createParade } from './parade.js';
+import { createParade, drawings } from './parade.js';
 import { createTrain } from './train.js';
 
 const { sin, cos, PI } = Math;
@@ -56,6 +58,10 @@ export function createStage(scene, camera, puppy, shade, sound) {
       if (previousTime < when && e >= when) sound.effect(key);
     };
     const beat = Math.floor(e * 2);
+    if (episode === 'caixa' || episode === 'sapo') {
+      open(episode, episode === 'caixa' ? createBox : createFrog).draw(s, t, camera, shade);
+      return scene;
+    }
     if (episode === 'estacao') {
       train ??= createTrain(trainScene);
       if (id === 'estacao' || id === 'viagem' || id === 'tremnoite') cue(0.32, 'apito');
@@ -83,6 +89,41 @@ export function createStage(scene, camera, puppy, shade, sound) {
       z = ducks ? -0.3 : -0.6;
       if (ducks) {
         cue(0.45, 'pato');
+        if (s.directed) {
+          const angle = t * 0.47 + s.variant;
+          cx = 1.12 * sin(angle);
+          cy = 3.67 + 0.7 * cos(angle);
+          if (id === 'esconde') {
+            cz -= 3.2 * sin(PI * p);
+            ty -= 0.41 * sin(PI * p);
+          }
+          if (id === 'imitam') {
+            cy += 3.5 * ease(p);
+            ty -= 0.77 * ease(p);
+          }
+          if (drawings.has(id)) {
+            const rise = ease(e / 2.2);
+            const finish = id === 'coracao' ? ease((e - 11) / 4.6) : 0;
+            cx *= 1 - rise;
+            cy = 7.17 + 4.72 * rise - 6.23 * finish;
+            cz = 8.6 - 7.36 * rise + 3 * finish;
+            ty = 0.35 + 0.36 * finish;
+            z *= 1 - rise;
+            const spin = (s.variant === 1 ? -1 : 1) * tau * ease((e - 6) / 9);
+            if (id === 'estrela') {
+              yaw = -spin;
+              pose = 'danca';
+              u = e % 1;
+            } else if (id === 'sorriso') {
+              pose = 'pula';
+              u = e % 1;
+              y = arc(u) * ease((e - 6) / 2) * 0.55;
+            } else {
+              pose = 'senta';
+              u = 0.5 * ease(e / 3);
+            }
+          }
+        }
         if (id === 'cortejo') {
           const a = p * tau;
           x = 2.85 * sin(a);

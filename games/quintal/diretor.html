@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#87dafe" />
+    <title>A caixa mágica do Pipoca · Edu Apps</title>
+    <meta
+      name="description"
+      content="Nesta história, você escolhe o que sai da caixa e como a aventura do Pipoca termina."
+    />
+    <meta property="og:title" content="A caixa mágica do Pipoca" />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:description"
+      content="Uma caixa misteriosa e nove finais. Escolha a aventura do Pipoca com o toque ou a voz."
+    />
+    <meta property="og:image" content="https://tonylampada.github.io/eduapps/pipoca-caixa.jpg" />
+    <meta property="og:url" content="https://tonylampada.github.io/eduapps/games/quintal/diretor.html" />
+    <link rel="stylesheet" href="./historia.css" />
+  </head>
+  <body data-director>
+    <canvas aria-label="Pipoca no quintal"></canvas>
+    <a class="back" href="../../" aria-label="Voltar aos jogos">‹</a>
+    <button id="pause" aria-label="Pausar" hidden>Ⅱ</button>
+    <section id="cover">
+      <h1>A caixa mágica<br />do Pipoca</h1>
+      <button id="start" class="primary">▶ &nbsp; Começar</button>
+    </section>
+    <p id="caption" aria-live="polite" hidden></p>
+    <section id="quiz" hidden aria-labelledby="question">
+      <h2 id="question"></h2>
+      <div id="cards"></div>
+      <button id="mic" hidden>Responder por voz</button>
+      <small id="status" role="status"></small>
+    </section>
+    <section id="break" hidden><button id="resume" class="primary">▶ &nbsp; Continuar</button></section>
+    <section id="end" hidden>
+      <h1>Fim</h1>
+      <a href="../../" class="primary">Voltar aos jogos</a>
+      <details>
+        <summary>Para a família</summary>
+        <div id="report"></div>
+      </details>
+    </section>
+    <script type="module" src="./historia.js"></script>
+  </body>
+</html>
